@@ -1,9 +1,15 @@
+import { isAbsolute } from 'node:path'
 import { z } from 'zod'
 
 // Tailscale logins are email-shaped, including provider-qualified names.
 const LOGIN_PATTERN = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*$/i
 const configSchema = z.object({
   OWNER_TAILSCALE_LOGIN: z.string().regex(LOGIN_PATTERN),
+  ENABLE_BANKING_APPLICATION_ID: z.string().trim().min(1),
+  ENABLE_BANKING_PRIVATE_KEY_PATH: z.string().refine((path) => isAbsolute(path) && !path.includes('\0')),
+  ENABLE_BANKING_REDIRECT_URL: z.url({ protocol: /^https$/ }),
+  BANK_ASPSP_NAME: z.string().trim().min(1),
+  BANK_PSU_IP: z.union([z.ipv4(), z.ipv6(), z.literal('').transform(() => undefined)]).optional(),
 })
 
 class RuntimeConfigError extends Error {

@@ -18,6 +18,7 @@
   "dependencies": {
     "@tanstack/react-router": "1.172.1",
     "@tanstack/react-start": "1.170.3",
+    "jose": "6.3.1",
     "nitro": "3.0.26122300",
     "react": "19.3.1",
     "react-dom": "19.3.1",

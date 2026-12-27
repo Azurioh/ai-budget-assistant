@@ -63,7 +63,15 @@ async function request(params: { path: string; login?: string; fetchSite?: strin
 beforeAll(async () => {
   serverFunctionPath = await findServerFunctionPath()
   server = spawn(process.execPath, [SERVER_ENTRY], {
-    env: { OWNER_TAILSCALE_LOGIN: OWNER_LOGIN, HOST: LOOPBACK, PORT: '0' },
+    env: {
+      OWNER_TAILSCALE_LOGIN: OWNER_LOGIN,
+      HOST: LOOPBACK,
+      PORT: '0',
+      ENABLE_BANKING_APPLICATION_ID: 'fictional-app-id',
+      ENABLE_BANKING_PRIVATE_KEY_PATH: '/example/unused-signing-key.pem',
+      ENABLE_BANKING_REDIRECT_URL: 'https://app.example.test/api/bank/callback',
+      BANK_ASPSP_NAME: 'Example Bank',
+    },
     stdio: ['ignore', 'pipe', 'ignore'],
   })
   baseUrl = await waitForServer(server)
