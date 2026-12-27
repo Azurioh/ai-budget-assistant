@@ -14,6 +14,8 @@ import { dateFromEpoch, dateFromIso, realDateProvider } from '@/shared/providers
 const API_ORIGIN = 'https://api.enablebanking.com'
 const COUNTRY = 'FR'
 const PAGE_LIMIT = 500
+const SYNC_DATA_LIMIT_BYTES = 16 * 1024 * 1024
+const MAX_FINGERPRINT_LENGTH = 1024
 const SYNC_LIMIT_MS = 10 * 60 * 1000
 const accountIdSchema = z.uuid()
 const sessionIdSchema = z.uuid()
@@ -26,13 +28,16 @@ const institutionSchema = z.object({
     psu_types: z.array(z.enum(['personal', 'business'])),
   })),
 })
-const authSchema = z.object({ url: z.url({ protocol: /^https$/ }) })
+const authSchema = z.object({ url: z.url({ protocol: /^https$/ }).pipe(z.string().refine(isCredentialFree)) })
+const fingerprintPart = z.base64().min(1)
+const fingerprintSchema = z.string().min(1).max(MAX_FINGERPRINT_LENGTH).pipe(z.string().refine(isFingerprint))
+const sessionIdResponseSchema = z.object({ session_id: sessionIdSchema })
 const sessionSchema = z.object({
-  session_id: z.string().min(1),
+  session_id: sessionIdSchema,
   access: z.object({ valid_until: z.iso.datetime({ offset: true }) }),
   accounts: z.array(z.object({
-    uid: z.string().min(1).nullish(),
-    identification_hash: z.string().min(1),
+    uid: accountIdSchema.nullish(),
+    identification_hash: fingerprintSchema,
     account_id: z.object({ iban: z.string().nullish() }).nullish(),
     usage: z.enum(['PRIV', 'ORGA']).nullish(),
     currency: z.string().regex(/^[A-Z]{3}$/).nullish(),
@@ -51,6 +56,17 @@ interface EnableBankingConfig {
   readonly redirectUrl: string
   readonly bankName: string
   readonly psuIp?: string
+}
+
+function isCredentialFree(value: string): boolean {
+  const { username, password } = new URL(value)
+  return username === '' && password === ''
+}
+
+function isFingerprint(value: string): boolean {
+  const parts = value.split('.')
+  return parts.length === 2 && parts.every((part) => fingerprintPart.safeParse(part).success)
+    && maskIbans(value) === value
 }
 
 function lastFourIban(value: string | null | undefined): string | null {
@@ -132,13 +148,27 @@ export class EnableBankingClient implements BankClient, BankAccessCloser {
 
   /** @inheritdoc */
   async exchangeCode(params: Parameters<BankClient['exchangeCode']>[0]) {
-    const result = await this.http.send({
+    const body = await this.http.send({
       url: new URL('/sessions', API_ORIGIN),
       method: 'POST',
-      schema: sessionSchema,
+      schema: z.unknown(),
       userAgent: params.userAgent,
       body: { code: params.code },
     })
+    const session = sessionSchema.safeParse(body)
+    if (!session.success) {
+      const sessionId = sessionIdResponseSchema.safeParse(body)
+      if (!sessionId.success) {
+        throw new BankClientError({ code: 'ACCESS_MAY_BE_OPEN' })
+      }
+      try {
+        await this.closeSession(sessionId.data.session_id)
+      } catch {
+        throw new BankClientError({ code: 'ACCESS_MAY_BE_OPEN' })
+      }
+      throw new BankClientError({ code: 'INVALID_RESPONSE' })
+    }
+    const result = session.data
     const accounts = []
     for (const account of result.accounts) {
       if (account.uid != null) {
@@ -186,6 +216,7 @@ export class EnableBankingClient implements BankClient, BankAccessCloser {
     const deadline = clock.monotonicMs() + SYNC_LIMIT_MS
     const baseUrl = transactionUrl(query)
     const keys = new Set<string>()
+    const budget = { remainingBytes: SYNC_DATA_LIMIT_BYTES }
     const booked: (BankOperation & { status: 'booked' })[] = []
     const pending: BankOperation[] = []
     const ignoredByStatus: Record<IgnoredBankStatus, number> = { SCHD: 0, CNCL: 0, RJCT: 0, OTHR: 0 }
@@ -199,7 +230,7 @@ export class EnableBankingClient implements BankClient, BankAccessCloser {
       if (continuation !== null) {
         url.searchParams.set('continuation_key', continuation)
       }
-      const page = await this.http.send({ url, method: 'GET', schema: pageSchema, userAgent: query.userAgent, deadline })
+      const page = await this.http.send({ url, method: 'GET', schema: pageSchema, userAgent: query.userAgent, deadline, budget })
       pages++
       received += page.transactions.length
       for (const raw of page.transactions) {

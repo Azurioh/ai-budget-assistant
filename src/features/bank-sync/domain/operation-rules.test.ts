@@ -29,23 +29,40 @@ describe('bank operation rules', () => {
     expect(maskIbans(nonbreakingSpaced)).toBe('[IBAN …1234]')
   })
 
-  it('keeps reference collisions and rank multiplicity stable across fetch order and partial windows', () => {
-    const operation = {
-      status: 'booked', source: 'bank', amountCents: 1230, currency: 'EUR', direction: 'debit',
-      bookingDate: null, transactionDate: null, valueDate: null, effectiveDate: new Date('2026-04-03'),
-      label: 'Coffee shop', counterparty: null, bankCode: null, entryReference: 'ref-a',
-    } satisfies BankOperation
+  it('masks IBANs joined to other text without masking ordinary references and card labels', () => {
+    const iban = ['FR29', '0000', '0000', '0000', '0000', '0001', '234'].join('')
+    expect(maskIbans(`SEPA${iban}`)).toBe('SEPA[IBAN …1234]')
+    expect(maskIbans(`${iban}REF`)).toBe('[IBAN …1234]REF')
+    expect(maskIbans(`SEPA${iban}REF`)).toBe('SEPA[IBAN …1234]REF')
+    const ordinaryText = `REF-${iban.replace('29', '99')} CARD CB1234`
+    expect(maskIbans(ordinaryText)).toBe(ordinaryText)
+  })
+
+  const operation = {
+    status: 'booked', source: 'bank', amountCents: 1230, currency: 'EUR', direction: 'debit',
+    bookingDate: null, transactionDate: null, valueDate: null, effectiveDate: new Date('2026-04-03'),
+    label: 'Coffee shop', counterparty: 'Coffee Counter', bankCode: null, entryReference: 'ref-a',
+  } satisfies BankOperation
+
+  it('assigns each reference-free occurrence a distinct 64-character digest', () => {
+    const withoutReference = { ...operation, entryReference: null }
+    const keys = deduplicateBooked([withoutReference, withoutReference]).operations.map(({ dedupKey }) => dedupKey)
+    expect(keys).toEqual([expect.stringMatching(/^[a-f0-9]{64}$/), expect.stringMatching(/^[a-f0-9]{64}$/)])
+    expect(new Set(keys).size).toBe(2)
+  })
+
+  it('keeps reused references and identical purchases stable across reordered and overlapping fetches', () => {
     const differentAmount = { ...operation, amountCents: 1500 }
-    const withoutReference = { ...operation, entryReference: null, label: '  COFFEE   SHOP  ' }
-    const normalized = { ...withoutReference, label: 'coffee shop' }
-    expect(deduplicateBooked([withoutReference, withoutReference]).operations).toHaveLength(2)
-    const input = [operation, differentAmount, operation, withoutReference, normalized]
+    const differentLabel = { ...operation, label: 'Pastry' }
+    const differentCounterparty = { ...operation, counterparty: 'Another merchant' }
+    const normalized = { ...operation, label: '  COFFEE   SHOP  ', counterparty: ' coffee counter ' }
+    const input = [operation, differentAmount, differentLabel, differentCounterparty, normalized]
     const full = deduplicateBooked(input)
     const keys = new Set(full.operations.map(({ dedupKey }) => dedupKey))
-    expect(keys.size).toBe(4)
+    expect(keys.size).toBe(5)
     expect(full.repeatedInFetch).toBe(1)
     expect(new Set(deduplicateBooked(input.toReversed()).operations.map(({ dedupKey }) => dedupKey))).toEqual(keys)
-    const partial = deduplicateBooked([differentAmount, normalized])
-    expect(partial.operations.map(({ dedupKey }) => keys.has(dedupKey))).toEqual([true, true])
+    const partial = deduplicateBooked([differentLabel, normalized, differentCounterparty, operation])
+    expect(partial.operations.map(({ dedupKey }) => keys.has(dedupKey))).toEqual([true, true, true, true])
   })
 })

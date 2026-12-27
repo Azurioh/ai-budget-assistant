@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BankClient } from '@/features/bank-sync/application/ports/bank-client'
+import type { BankAccessCloser } from '@/features/bank-sync/application/ports/bank-access.repository'
+import { StorageError } from '@/features/bank-sync/application/ports/storage-error'
 import { BankClientError } from '@/features/bank-sync/application/ports/bank-client-error'
 import type { BankOperationBatch } from '@/features/bank-sync/domain/bank-operation'
 import { DrizzleAuthorizationRepository } from '@/features/bank-sync/infrastructure/database/drizzle-authorization.repository.server'
@@ -36,8 +38,9 @@ function setup() {
     exchangeCode: vi.fn<BankClient['exchangeCode']>().mockResolvedValue(FICTIONAL_SESSION),
     fetchTransactions: vi.fn<BankClient['fetchTransactions']>().mockResolvedValue(EMPTY_BATCH),
   }
-  const services = { bank, clock, authorization: repository, sync: repository, stateProvider: authorizationStateProvider, bankName: BANK_NAME }
-  return { repository, bank, clock, services, getServices: () => services }
+  const accessCloser = { closeSession: vi.fn<BankAccessCloser['closeSession']>().mockResolvedValue(undefined) }
+  const services = { bank, accessCloser, clock, authorization: repository, sync: repository, stateProvider: authorizationStateProvider, bankName: BANK_NAME }
+  return { repository, bank, accessCloser, clock, services, getServices: () => services }
 }
 
 async function start(fixture: ReturnType<typeof setup>) {
@@ -136,6 +139,60 @@ describe('bank authorization callback', () => {
     }
     expect(fixture.repository.connections.size).toBe(0)
     expect(fixture.bank.fetchTransactions).not.toHaveBeenCalled()
+    expect(fixture.accessCloser.closeSession).toHaveBeenCalledExactlyOnceWith(FICTIONAL_SESSION.sessionId)
+  })
+
+  it('reports an empty result if deleting its unused access fails', async () => {
+    const fixture = setup()
+    fixture.bank.exchangeCode.mockResolvedValue({ ...FICTIONAL_SESSION, accounts: [] })
+    fixture.accessCloser.closeSession.mockRejectedValue(new BankClientError({ code: 'NETWORK_ERROR' }))
+    const response = await callback({ fixture, state: await start(fixture) })
+    expect(response.status).toBe(400)
+    expect(await response.text()).toContain('Revoke it from your bank or Enable Banking.')
+    expect(fixture.accessCloser.closeSession).toHaveBeenCalledExactlyOnceWith(FICTIONAL_SESSION.sessionId)
+    expect(fixture.repository.connections.size).toBe(0)
+  })
+
+  it.each([true, false])('handles save failure with commit not attempted = %s', async (commitNotAttempted) => {
+    captureConsole()
+    const fixture = setup()
+    vi.spyOn(fixture.repository, 'saveAuthorization').mockRejectedValue(new StorageError(commitNotAttempted))
+    const response = await callback({ fixture, state: await start(fixture) })
+    expect(response.status).toBe(500)
+    const message = await response.text()
+    expect(message).not.toContain(FICTIONAL_SESSION.sessionId)
+    if (commitNotAttempted) {
+      expect(fixture.accessCloser.closeSession).toHaveBeenCalledExactlyOnceWith(FICTIONAL_SESSION.sessionId)
+      expect(message).toBe('DATABASE_ERROR')
+    } else {
+      expect(fixture.accessCloser.closeSession).not.toHaveBeenCalled()
+      expect(message).toContain('Revoke it from your bank or Enable Banking.')
+    }
+    expect(fixture.bank.fetchTransactions).not.toHaveBeenCalled()
+  })
+
+  it('fails a sync that exceeds its combined response budget and stores no operations', async () => {
+    captureConsole()
+    const fixture = setup()
+    const operation = { status: 'BOOK', transaction_amount: { amount: '9.35', currency: 'EUR' }, credit_debit_indicator: 'DBIT', booking_date: '2026-03-10' }
+    const keys = ['page-two', 'page-three', null]
+    const sixMebibytes = 6 * 1024 * 1024
+    const request = vi.fn<typeof fetch>().mockImplementation(async () => {
+      const index = request.mock.calls.length - 1
+      const json = JSON.stringify({ transactions: [operation], continuation_key: keys[index] })
+      return new Response(json.padEnd(sixMebibytes, ' '))
+    })
+    const client = new EnableBankingClient({
+      config: { applicationId: 'fictional-app', keyPath: 'unused', bankName: BANK_NAME, redirectUrl: CALLBACK_URL },
+      request,
+      clock: fixture.clock,
+    })
+    fixture.bank.fetchTransactions.mockImplementation(client.fetchTransactions.bind(client))
+    expect((await callback({ fixture, state: await start(fixture) })).status).toBe(303)
+    await vi.waitFor(() => expect([...fixture.repository.runs.values()])
+      .toMatchObject([{ status: 'failed', code: 'SYNC_DATA_LIMIT' }]))
+    expect(request).toHaveBeenCalledTimes(3)
+    expect(fixture.repository.operations.size).toBe(0)
   })
 
   it('records a failed third page for one account and completes the next account', async () => {

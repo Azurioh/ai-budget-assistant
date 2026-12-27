@@ -29,7 +29,8 @@ export class DrizzleAuthorizationRepository implements AuthorizationRepository {
 
   /** @inheritdoc */
   saveAuthorization({ session, requestedKind, now }: Parameters<AuthorizationRepository['saveAuthorization']>[0]) {
-    return databaseOperation(() => this.db.transaction(async (tx) => {
+    let commitNotAttempted = true
+    return this.db.transaction(async (tx) => {
       const [connection] = await tx.insert(connections).values({
         sessionId: session.sessionId,
         validUntil: session.validUntil,
@@ -66,7 +67,12 @@ export class DrizzleAuthorizationRepository implements AuthorizationRepository {
           .where(and(eq(syncRuns.accountId, saved.id), eq(syncRuns.status, 'running')))
         connected.set(saved.id, { accountId: saved.id, connectionId: connection.id })
       }
-      return [...connected.values()]
-    }))
+      const result = [...connected.values()]
+      // Drizzle attempts the commit after this callback returns.
+      commitNotAttempted = false
+      return result
+    }).catch(() => {
+      throw new StorageError(commitNotAttempted)
+    })
   }
 }

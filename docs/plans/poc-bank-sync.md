@@ -87,14 +87,14 @@ Domain and application import no framework, database or bank SDK. Server-only fi
 2. It creates a random 256-bit `state`, stores only its SHA-256 with a 30-minute expiry, calls `POST /auth` (transactions only, balances off, extended history on), and sends the browser to the returned HTTPS address.
 3. The callback marks the attempt as used in one atomic update (`consumed_at is null and expires_at > now`). No match means a 400, and no bank call. This covers a missing, unknown, expired and reused state. A bank error or a cancel also uses up the attempt.
 4. The state is not tied to a cookie, because the bank may return the owner to another browser. The access guard still applies to the callback.
-5. It exchanges the code, saves the connection and accounts, starts the first sync in the background, and answers 303 to `/`. The code, state and bank error text never appear in the page or the logs.
+5. It exchanges the code, saves the connection and accounts, starts the first sync in the background, and answers 303 to `/`. The code, state and bank error text never appear in the page or the logs. If a new session cannot be saved and the database commit was never attempted, or there are no usable accounts, the callback closes the session. If the access might still be open, it tells the owner to revoke it from the bank or Enable Banking.
 
 ### Sync
 
 - Accounts are synced one after another, each with its own run. A failure on one does not touch the others.
 - First sync after any authorization: `strategy=longest`, no dates. Later ones: `strategy=default` with `date_from` = the later of (newest booked date minus 30 days) and (today minus 89 days). After a gap of more than 89 days, reconnect to get the full history.
 - All pages of an account are read into memory, then written in one database transaction. If any page fails, nothing is written for that account, `needs_full_history` keeps its value, and the page shows the error with a retry button.
-- Safeguards: a repeated `continuation_key` stops the sync with an error, as does passing 500 pages or 10 minutes. Each request has a 60-second timeout. A GET is retried once after a timeout, a network error or a 5xx, never after a 429.
+- Safeguards: a repeated `continuation_key` stops the sync with an error, as does passing 500 pages or 10 minutes. Each request has a 60-second timeout and an 8 MiB response limit. A sync aborts before storing transactions if all response bodies combined exceed 16 MiB, including retries. A GET is retried once after a timeout, a network error or a 5xx, never after a 429.
 - A `running` run older than 15 minutes becomes `interrupted` when the next sync starts, so a restart cannot block an account.
 - `EXPIRED_SESSION`, `CLOSED_SESSION` and `REVOKED_SESSION` mark the connection `expired`, and the page offers to reconnect.
 
@@ -104,9 +104,8 @@ Domain and application import no framework, database or bank SDK. Server-only fi
 - Amounts are parsed from the decimal string without floating point, always in hundredths, and stored as an absolute value; the direction comes from `credit_debit_indicator`. More than 2 significant decimals, or a value beyond the safe integer range, is unreadable.
 - `effective_date` is the booking date, else the transaction date, else the value date. An operation with none, or an invalid one, is counted as `unreadable` without failing the sync.
 - IBANs (with or without spaces, checksum valid) are replaced by `[IBAN …1234]` in labels, counterparty and bank reference, before any key is computed or anything is stored.
-- With a bank reference: key = SHA-256 of reference, effective date, amount, currency, direction. A reference wrongly reused for a different operation therefore keeps both. Exact repeats are kept once and counted in `repeated_in_fetch`.
-- Without a reference: key = SHA-256 of effective date, amount, currency, direction and normalized label, plus a rank among identical operations in the fetch. Two identical coffees on one day stay two; the next sync finds the same ranks and adds nothing.
-- Known limits: if the bank rewrites a label, or starts giving a reference it did not give before, an operation can appear twice. The page shows the share of operations with a reference, so this risk is visible.
+- A booked identity includes the bank reference when supplied, effective date, amount, currency, direction, and normalized masked label and counterparty. The booked key is one 64-character SHA-256 digest that includes the rank within that identity. Distinct purchases sharing a reference get separate keys. Identical operations in one fetch each keep a rank, including operations with a reference. The same operations in a later fetch add nothing. Extra identical occurrences with a reference are counted in `repeated_in_fetch`.
+- Known limits: if the bank rewrites a label or counterparty, or starts giving a reference it did not give before, an operation can appear twice. The page shows the share of operations with a reference.
 - Pending rows of the account are deleted and replaced in the same database transaction. A pending operation that gets booked disappears from pending and enters as booked, once.
 
 ### Logs
@@ -145,7 +144,7 @@ git log -p --format= origin/main..HEAD | grep -cFi -f .pipeline-reports/private-
    - Tests: the right login passes. A missing, different or empty login gets a 403 with no app content, on the page, on a server function and on `/api/*`. An empty `OWNER_TAILSCALE_LOGIN` prevents startup; it never means "everyone".
    - The login comparison ignores case and is exact otherwise.
    - `createCsrfMiddleware` is registered in `src/start.ts` for server functions; a test shows a cross-site call is refused.
-   - Every response has `Referrer-Policy: no-referrer`, and pages have `Cache-Control: no-store`.
+   - Every response has `Referrer-Policy: no-referrer` and `Cache-Control: no-store`. HTML responses also forbid framing.
    - The logger drops any field outside its list (test).
    - The app refuses to start when a required variable is missing, empty or invalid. The message lists the variable names and never prints a value, including an invalid one (test). Later rows extend this to their own variables.
    - `pnpm scan:secrets` runs gitleaks (8.30.1 on 2026-12-27) over the whole history of the branch and the working tree's tracked files, with values redacted in its output. The script downloads the pinned version into an ignored folder and checks a SHA-256 written in the script. The same script runs locally and in CI.
@@ -171,7 +170,7 @@ git log -p --format= origin/main..HEAD | grep -cFi -f .pipeline-reports/private-
    - Retry: once for a timeout, network error or 5xx on a GET; none for a 429 or any POST.
    - Bank errors become typed errors carrying only the HTTP status and a known code; an unknown code becomes `UNKNOWN`. A response with an unexpected shape becomes `INVALID_RESPONSE`, without its content.
    - Amounts: `12.3`, `12.30`, `0.01`, `-12.30`, a large value, `12.345` and `abc`.
-   - Keys: same reference with different amounts gives two keys; exact repeat gives one; two identical operations without reference give two; the same input in another order gives the same set of keys; a partial window adds no new key.
+   - Keys: a reused reference with different amounts, labels or counterparties gives separate keys; two identical operations in one fetch get two keys with or without a reference; reordered and overlapping fetches add no keys for those operations.
    - IBANs with and without spaces are masked; a long number that is not an IBAN is unchanged.
    - Each status is mapped as described; one unreadable operation does not lose the others.
    - PSU headers: none without `BANK_PSU_IP`, both with it.

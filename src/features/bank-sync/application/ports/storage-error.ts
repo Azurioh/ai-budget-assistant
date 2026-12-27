@@ -1,7 +1,7 @@
 /** A database failure with a message that cannot contain query details. */
 export class StorageError extends Error {
-  /** Creates the safe error reported by storage adapters. */
-  constructor() {
+  /** @param commitNotAttempted Whether storage established that the transaction could not have committed. */
+  constructor(readonly commitNotAttempted = false) {
     super('Bank sync storage failed')
     this.name = 'StorageError'
   }

@@ -121,7 +121,10 @@ describe('Enable Banking transactions', () => {
     const { request, client } = setup()
     const iban = ['FR29', '0000', '0000', '0000', '0000', '0001', '234'].join(' ')
     request.mockResolvedValueOnce(page([
-      { ...FIXTURE, debtor: { name: iban }, entry_reference: iban, bank_transaction_code: { code: iban } },
+      {
+        ...FIXTURE, debtor: { name: `SEPA${iban}` }, entry_reference: `${iban}REF`,
+        remittance_information: [`Transfer${iban}memo`], bank_transaction_code: { code: iban },
+      },
       { ...FIXTURE, status: 'PDNG', booking_date: null },
       { ...FIXTURE, status: 'HOLD', booking_date: null, transaction_date: null },
       { status: 'SCHD' }, { status: 'CNCL' }, { status: 'RJCT' }, { status: 'OTHR' },
@@ -140,8 +143,8 @@ describe('Enable Banking transactions', () => {
     expect(result.pending.map(({ effectiveDate }) => effectiveDate.toISOString().slice(0, 10)))
       .toEqual(['2026-04-02', '2026-04-01'])
     expect(result.booked[0]).toMatchObject({
-      status: 'booked', direction: 'credit', amountCents: 1230, label: HOSTILE,
-      counterparty: '[IBAN …1234]', entryReference: '[IBAN …1234]', bankCode: '[IBAN …1234]',
+      status: 'booked', direction: 'credit', amountCents: 1230, label: 'Transfer[IBAN …1234]memo',
+      counterparty: 'SEPA[IBAN …1234]', entryReference: '[IBAN …1234]REF', bankCode: '[IBAN …1234]',
     })
     expect(result.booked[0]?.effectiveDate).toEqual(new Date(DATE))
     for (const [index, [input, init]] of request.mock.calls.entries()) {
@@ -250,6 +253,9 @@ describe('Enable Banking transactions', () => {
   })
 })
 
+const FINGERPRINT = `W1sicmVmIl1d.${'A'.repeat(43)}=`
+const COMPACT_IBAN = ['FR29', '0000', '0000', '0000', '0000', '0001', '234'].join('')
+
 describe('Enable Banking consent', () => {
   it('requests maximum transaction consent for the configured bank and keeps only usable account details', async () => {
     const { client, request } = setup()
@@ -259,7 +265,7 @@ describe('Enable Banking consent', () => {
     const sessionId = 'c0d0a6bc-a8f0-477e-a9a8-d3a6cd95e042'
     const iban = ['FR29', '0000', '0000', '0000', '0000', '0001', '234'].join(' ')
     const account = {
-      uid: ID, identification_hash: 'invented-account-fingerprint', account_id: { iban },
+      uid: ID, identification_hash: FINGERPRINT, account_id: { iban },
       usage: 'ORGA', currency: 'EUR', product: iban, cash_account_type: 'CACC',
     }
     request.mockResolvedValueOnce(Response.json({
@@ -279,7 +285,7 @@ describe('Enable Banking consent', () => {
     await expect(client.exchangeCode({ code: 'invented-code' })).resolves.toEqual({
       sessionId, validUntil: new Date(validUntil),
       accounts: [{
-        uid: ID, identificationHash: 'invented-account-fingerprint', ibanLast4: '1234',
+        uid: ID, identificationHash: FINGERPRINT, ibanLast4: '1234',
         kind: 'professional', currency: 'EUR', product: '[IBAN …1234]', cashAccountType: 'CACC',
       }],
     })
@@ -292,6 +298,35 @@ describe('Enable Banking consent', () => {
     })
     expect(String(request.mock.calls[2]?.[0])).toBe('https://api.enablebanking.com/sessions')
     expect(JSON.parse(String(request.mock.calls[2]?.[1]?.body))).toEqual({ code: 'invented-code' })
+  })
+
+  it.each([
+    { sessionId: 'not-a-uuid', uid: ID, fingerprint: FINGERPRINT, expected: 'ACCESS_MAY_BE_OPEN', calls: 1 },
+    { sessionId: ID, uid: '..', fingerprint: FINGERPRINT, expected: 'INVALID_RESPONSE', calls: 2 },
+    { sessionId: ID, uid: ID, fingerprint: 'not a fingerprint', expected: 'INVALID_RESPONSE', calls: 2 },
+    { sessionId: ID, uid: ID, fingerprint: `W1sicmVmIl1d.X${COMPACT_IBAN}`, expected: 'INVALID_RESPONSE', calls: 2 },
+  ])('rejects invalid exchange identifiers and closes the session when identifiable', async (input) => {
+    const { client, request } = setup()
+    request.mockResolvedValueOnce(Response.json({
+      session_id: input.sessionId,
+      access: { valid_until: '2026-04-04T10:00:00.000Z' },
+      accounts: [{ uid: ID, identification_hash: FINGERPRINT }, { uid: input.uid, identification_hash: input.fingerprint }],
+    })).mockResolvedValueOnce(Response.json({ message: 'OK' }))
+    await expect(client.exchangeCode({ code: 'invented-code' })).rejects.toMatchObject({ code: input.expected })
+    expect(request).toHaveBeenCalledTimes(input.calls)
+    if (input.calls === 2) {
+      expect(request.mock.calls[1]?.[1]?.method).toBe('DELETE')
+      expect(new URL(String(request.mock.calls[1]?.[0])).pathname).toBe(`/sessions/${ID}`)
+    }
+  })
+
+  it.each(['name', ':password', '%61:p'])('rejects credentials in a consent URL (%s)', async (credentials) => {
+    const { client, request } = setup()
+    const authority = [credentials, 'bank.example.test'].join('@')
+    request.mockResolvedValueOnce(Response.json({ url: `https://${authority}` }))
+    await expect(client.startAuthorization({
+      state: 'invented-state', customerType: 'business', maximumConsentValiditySeconds: 86_400,
+    })).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
   })
 
   it('does not retry a POST even on 5xx', async () => {

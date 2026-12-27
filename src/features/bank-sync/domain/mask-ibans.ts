@@ -1,4 +1,4 @@
-const IBAN_START = /(?<![A-Za-z0-9])[A-Za-z]{2}\d{2}/gu
+const IBAN_START = /[A-Za-z]{2}\d{2}/gu
 // Electronic lengths from SWIFT's IBAN Registry, release 103.
 const COUNTRY_LENGTHS: Readonly<Record<string, number | undefined>> = {
   AD: 24, AE: 23, AL: 28, AT: 20, AZ: 28, BA: 20, BE: 16, BG: 22,
@@ -58,7 +58,7 @@ function findIban(params: { text: string; start: number; prefix: string }) {
 
     iban += character.toUpperCase()
     const end = index + 1
-    if (iban.length === length && !ALPHANUMERIC.test(text.charAt(end)) && validChecksum(iban)) {
+    if (iban.length === length && validChecksum(iban)) {
       return { end, lastFour: iban.slice(LAST_FOUR) }
     }
   }

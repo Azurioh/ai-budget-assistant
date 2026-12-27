@@ -4,6 +4,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { SyncStart } from '@/features/bank-sync/application/ports/sync.repository'
+import { deduplicateBooked } from '@/features/bank-sync/domain/deduplicate-booked.server'
 import { accounts, authAttempts, syncRuns, transactions } from '@/features/bank-sync/infrastructure/database/bank-sync-schema.server'
 import { DrizzleAuthorizationRepository } from '@/features/bank-sync/infrastructure/database/drizzle-authorization.repository.server'
 import { DrizzleBankDashboardRepository } from '@/features/bank-sync/infrastructure/database/drizzle-bank-dashboard.repository.server'
@@ -76,6 +77,27 @@ it('enforces unique account fingerprints, booked keys and running ownership in P
     accountId, operation: BOOKED_OPERATION, dedupKey: BOOKED_OPERATION.dedupKey, firstSeenAt: SYNC_DATE,
   })
   await expect(db.insert(transactions).values(duplicate)).rejects.toMatchObject(UNIQUE_VIOLATION)
+})
+
+it('stores ranked keys from the real generator and treats reordered and overlapping fetches as known', async () => {
+  const { accountId } = await createAccount()
+  const start = { accountId, now: SYNC_DATE, staleBefore: STALE_BEFORE }
+  const referenceFree = { ...BOOKED_OPERATION, entryReference: null }
+  const first = { ...BOOKED_OPERATION, entryReference: 'reused', counterparty: 'Coffee shop' }
+  const second = { ...first, counterparty: 'Bookshop' }
+  const full = [referenceFree, first, second, first]
+  const fetches = [
+    { rows: full, inserted: 4, alreadyKnown: 0 },
+    { rows: full.toReversed(), inserted: 0, alreadyKnown: 4 },
+    { rows: [second, first, first], inserted: 0, alreadyKnown: 3 },
+  ]
+  for (const { rows, inserted, alreadyKnown } of fetches) {
+    const booked = deduplicateBooked(rows).operations
+    const run = requireRun(await sync.start(start))
+    await expect(sync.succeed({ run, now: SYNC_DATE, batch: makeBankBatch({ booked, pending: [] }) }))
+      .resolves.toMatchObject({ inserted, alreadyKnown })
+  }
+  await expect(db.select().from(transactions).where(eq(transactions.accountId, accountId))).resolves.toHaveLength(4)
 })
 
 it('rolls back a partial write and replaces pending rows on a successful retry', async () => {

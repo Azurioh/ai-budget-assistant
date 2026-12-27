@@ -19,6 +19,7 @@ interface BankRequest<Output> {
   readonly body?: object
   readonly userAgent?: string
   readonly deadline?: number
+  readonly budget?: { remainingBytes: number }
 }
 
 function canRetry(error: BankClientError): boolean {
@@ -30,7 +31,7 @@ function canRetry(error: BankClientError): boolean {
   return error.code === 'NETWORK_ERROR' || error.code === 'REQUEST_TIMEOUT'
 }
 
-async function readJson(response: Response): Promise<unknown> {
+async function readJson({ response, budget }: { response: Response; budget?: { remainingBytes: number } }): Promise<unknown> {
   const reader = response.body?.getReader()
   if (reader === undefined) {
     return undefined
@@ -42,6 +43,13 @@ async function readJson(response: Response): Promise<unknown> {
   let chunk = await reader.read()
   for (; !chunk.done; chunk = await reader.read()) {
     bytes += chunk.value.byteLength
+    if (budget !== undefined) {
+      budget.remainingBytes -= chunk.value.byteLength
+      if (budget.remainingBytes < 0) {
+        void reader.cancel().catch(() => undefined)
+        throw new BankClientError({ code: 'SYNC_DATA_LIMIT' })
+      }
+    }
     if (bytes > MAX_RESPONSE_BYTES) {
       void reader.cancel().catch(() => undefined)
       return undefined
@@ -134,8 +142,11 @@ export class BankHttp {
         redirect: 'error',
         signal,
       })
-      body = await readJson(response)
+      body = await readJson({ response, budget: call.budget })
     } catch (error) {
+      if (error instanceof BankClientError) {
+        throw error
+      }
       if (response !== undefined && !response.ok) {
         throw new BankClientError({ code: 'UNKNOWN', status: response.status })
       }

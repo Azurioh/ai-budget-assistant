@@ -3,6 +3,7 @@ import { getRuntimeConfig } from '@/shared/config/runtime-config.server'
 import { logEvent } from '@/shared/logging/logger.server'
 import { forbiddenResponse, isOwner } from '@/shared/access/owner-access.server'
 
+const FRAME_POLICY = "frame-ancestors 'none'"
 const HTML_MEDIA_TYPE = 'text/html'
 
 /** Enforces owner access at the HTTP boundary, including Nitro static assets. */
@@ -19,8 +20,9 @@ export default definePlugin((app) => {
       const response = await fetch(request)
       const headers = new Headers(response.headers)
       headers.set('Referrer-Policy', 'no-referrer')
+      headers.set('Cache-Control', 'no-store')
       if (headers.get('Content-Type')?.startsWith(HTML_MEDIA_TYPE)) {
-        headers.set('Cache-Control', 'no-store')
+        headers.append('Content-Security-Policy', FRAME_POLICY)
       }
       return new Response(response.body, {
         status: response.status,

@@ -10,6 +10,7 @@ const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   RECONNECT_REQUIRED: 'The account needs fresh consent. Reconnect it to sync again.',
   REQUEST_TIMEOUT: 'The request took too long. Try again.',
   REVOKED_SESSION: 'Bank access was revoked. Reconnect the account to sync again.',
+  SYNC_DATA_LIMIT: 'The bank returned too much data in one sync. No transactions were saved. Try syncing again later.',
   SYNC_IN_PROGRESS: 'A sync is already running for this account.',
   SYNC_INTERRUPTED: 'The previous sync was interrupted. Try again.',
   UNSUPPORTED_ACCOUNT_KIND: 'The bank does not support connecting this kind of account.',

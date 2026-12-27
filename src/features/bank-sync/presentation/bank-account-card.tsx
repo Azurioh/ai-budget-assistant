@@ -29,7 +29,7 @@ function LastSync({ run }: { run: DashboardSyncRun | null }) {
       <dl className="facts sync-counts">
         <div><dt>Added</dt><dd>{run.inserted}</dd></div>
         <div><dt>Already known</dt><dd>{run.alreadyKnown}</dd></div>
-        <div><dt>Repeated in feed</dt><dd>{run.repeatedInFetch}</dd></div>
+        <div><dt>Identical reference repeats kept</dt><dd>{run.repeatedInFetch}</dd></div>
         <div><dt>Pending</dt><dd>{run.pending}</dd></div>
         <div><dt>Unreadable</dt><dd>{run.unreadable}</dd></div>
         <div><dt>Received</dt><dd>{run.received}</dd></div>
