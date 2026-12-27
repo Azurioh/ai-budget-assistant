@@ -14,7 +14,7 @@ const errorSchema = z.object({ error: z.enum(BANK_RESPONSE_CODES) })
 
 interface BankRequest<Output> {
   readonly url: URL
-  readonly method: 'GET' | 'POST'
+  readonly method: 'GET' | 'POST' | 'DELETE'
   readonly schema: z.ZodType<Output>
   readonly body?: object
   readonly userAgent?: string
@@ -106,7 +106,8 @@ export class BankHttp {
     const token = await signBankToken({ applicationId, keyPath, now: clock.now(), signal })
     const headers = new Headers({ Authorization: `Bearer ${token}`, Accept: 'application/json' })
 
-    if (psuIp !== undefined) {
+    // Session cleanup is an application request without a browser.
+    if (psuIp !== undefined && call.method !== 'DELETE') {
       if (!call.userAgent?.trim()) {
         throw new BankClientError({ code: 'PSU_HEADER_NOT_PROVIDED' })
       }

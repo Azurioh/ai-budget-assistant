@@ -5,7 +5,8 @@ import type { DateProvider } from '@/shared/providers/date.provider'
 import { dateFromEpoch } from '@/shared/providers/real-date.provider'
 
 const DAY_MS = 24 * 60 * 60 * 1000
-const STALE_RUN_MS = 15 * 60 * 1000
+/** Maximum age of a running sync before another attempt can interrupt it. */
+export const STALE_SYNC_RUN_MS = 15 * 60 * 1000
 const OVERLAP_MS = 30 * DAY_MS
 const DEFAULT_HISTORY_MS = 89 * DAY_MS
 
@@ -38,7 +39,7 @@ export async function syncBankAccount(params: {
       accountId: params.accountId,
       connectionId: params.connectionId,
       now,
-      staleBefore: dateFromEpoch(now.getTime() - STALE_RUN_MS),
+      staleBefore: dateFromEpoch(now.getTime() - STALE_SYNC_RUN_MS),
     })
     if (!started.ok) {
       return started

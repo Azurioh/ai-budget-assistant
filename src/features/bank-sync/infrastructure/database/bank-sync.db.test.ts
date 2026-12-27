@@ -6,6 +6,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { SyncStart } from '@/features/bank-sync/application/ports/sync.repository'
 import { accounts, authAttempts, syncRuns, transactions } from '@/features/bank-sync/infrastructure/database/bank-sync-schema.server'
 import { DrizzleAuthorizationRepository } from '@/features/bank-sync/infrastructure/database/drizzle-authorization.repository.server'
+import { DrizzleBankDashboardRepository } from '@/features/bank-sync/infrastructure/database/drizzle-bank-dashboard.repository.server'
 import { DrizzleSyncRepository } from '@/features/bank-sync/infrastructure/database/drizzle-sync.repository.server'
 import { toOperationRow } from '@/features/bank-sync/infrastructure/database/operation-row.mapper.server'
 import { authorizationStateProvider } from '@/features/bank-sync/infrastructure/di/authorization-state.server'
@@ -106,7 +107,8 @@ it('preserves the corrected kind and booked rows on reconnect with a new bank UI
   const start = { accountId, now: SYNC_DATE, staleBefore: STALE_BEFORE }
   const initial = requireRun(await sync.start(start))
   await expect(sync.succeed({ run: initial, now: SYNC_DATE, batch: BOOKED })).resolves.toMatchObject({ inserted: 1 })
-  await db.update(accounts).set({ kind: 'professional', kindSetByOwner: true }).where(eq(accounts.id, accountId))
+  const dashboardRepository = new DrizzleBankDashboardRepository(db)
+  await expect(dashboardRepository.correctKind({ accountId, kind: 'professional' })).resolves.toBe(true)
   const uid = 'e3333333-3333-4333-8333-333333333333'
   const reconnected = await authorization.saveAuthorization({
     session: { ...session, accounts: [{ ...access, uid, kind: 'personal' }] },
@@ -120,4 +122,55 @@ it('preserves the corrected kind and booked rows on reconnect with a new bank UI
   const retry = requireRun(await sync.start(start))
   expect(retry).toMatchObject({ uid, strategy: 'longest' })
   await expect(sync.succeed({ run: retry, now: SYNC_DATE, batch: BOOKED })).resolves.toMatchObject({ inserted: 0, alreadyKnown: 1 })
+})
+
+it('projects account observations and filters a stable, newest-first 50-row page', async () => {
+  const repository = new DrizzleBankDashboardRepository(db)
+  const { accountId } = await createAccount()
+  const { accountId: pendingOnlyId } = await createAccount()
+  const start = { accountId, now: SYNC_DATE, staleBefore: STALE_BEFORE }
+  const bankReference = 'fictional-reused-reference'
+  const booked = Array.from({ length: 51 }, (_, index) => {
+    const effectiveDate = new Date(Date.UTC(2026, 0, index + 1))
+    return {
+      ...BOOKED_OPERATION, effectiveDate,
+      dedupKey: `fictional-key-${index}`,
+      bankCode: index === 0 ? 'PMNT-CCRD-POSD' : null,
+      label: index <= 1 ? 'Payment CB' : null,
+      entryReference: index <= 1 ? bankReference : null,
+    }
+  })
+  await sync.succeed({
+    run: requireRun(await sync.start(start)), now: SYNC_DATE,
+    batch: { ...makeBankBatch({ booked, pending: [] }), ignoredByStatus: { SCHD: 1, CNCL: 2, RJCT: 0, OTHR: 0 } },
+  })
+  await sync.succeed({
+    run: requireRun(await sync.start({ ...start, accountId: pendingOnlyId })), now: SYNC_DATE,
+    batch: makeBankBatch({ booked: [], pending: [PENDING_OPERATION] }),
+  })
+
+  const pageOne = await repository.read({ query: { account: accountId, page: 1 }, now: SYNC_DATE, staleBefore: STALE_BEFORE })
+  expect(pageOne).toMatchObject({ page: 1, pageCount: 2 })
+  expect(pageOne.transactions).toHaveLength(50)
+  expect(pageOne.transactions[0]?.effectiveDate).toEqual(new Date('2026-02-20'))
+  expect(pageOne.transactions.every((row) => row.accountId === accountId)).toBe(true)
+  expect(pageOne.accounts).toEqual(expect.arrayContaining([
+    expect.objectContaining({
+      id: accountId,
+      observations: {
+        oldestBookedDate: new Date('2026-01-01'), newestBookedDate: new Date('2026-02-20'), historyDays: 50,
+        booked: 51, pending: 0, withLabel: 2, withCounterparty: 0, withReference: 2,
+        repeatedReferences: 1, cardByCode: 1, cardByLabel: 1,
+      },
+      lastRun: expect.objectContaining({ status: 'succeeded', inserted: 51 }),
+      ignoredByStatus: { SCHD: 1, CNCL: 2, RJCT: 0, OTHR: 0 },
+    }),
+    expect.objectContaining({
+      id: pendingOnlyId,
+      observations: expect.objectContaining({ oldestBookedDate: null, newestBookedDate: null, historyDays: null, booked: 0, pending: 1 }),
+    }),
+  ]))
+  const pageTwo = await repository.read({ query: { account: accountId, page: 2 }, now: SYNC_DATE, staleBefore: STALE_BEFORE })
+  expect(pageTwo.transactions).toHaveLength(1)
+  expect(pageTwo.transactions[0]?.effectiveDate).toEqual(new Date('2026-01-01'))
 })

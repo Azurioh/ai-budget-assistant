@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { BankAccessCloser } from '@/features/bank-sync/application/ports/bank-access.repository'
 import type { BankClient, TransactionQuery } from '@/features/bank-sync/application/ports/bank-client'
 import { BankClientError } from '@/features/bank-sync/application/ports/bank-client-error'
 import type { BankOperation, BankOperationBatch, IgnoredBankStatus } from '@/features/bank-sync/domain/bank-operation'
@@ -15,6 +16,9 @@ const COUNTRY = 'FR'
 const PAGE_LIMIT = 500
 const SYNC_LIMIT_MS = 10 * 60 * 1000
 const accountIdSchema = z.uuid()
+const sessionIdSchema = z.uuid()
+const closedSessionSchema = z.object({ message: z.literal('OK') })
+const INACTIVE_SESSION_CODES = new Set(['CLOSED_SESSION', 'REVOKED_SESSION', 'EXPIRED_SESSION', 'SESSION_DOES_NOT_EXIST'])
 const institutionSchema = z.object({
   aspsps: z.array(z.object({
     name: z.string().min(1),
@@ -73,7 +77,7 @@ function transactionUrl(query: TransactionQuery): URL {
 }
 
 /** Enable Banking adapter for the bank access and operation ports. */
-export class EnableBankingClient implements BankClient {
+export class EnableBankingClient implements BankClient, BankAccessCloser {
   private readonly http: BankHttp
 
   /** @param options The bank settings, HTTP transport and date provider. */
@@ -159,6 +163,24 @@ export class EnableBankingClient implements BankClient {
   }
 
   /** @inheritdoc */
+  async closeSession(sessionId: string): Promise<void> {
+    if (!sessionIdSchema.safeParse(sessionId).success) {
+      throw new BankClientError({ code: 'WRONG_REQUEST_PARAMETERS' })
+    }
+    try {
+      await this.http.send({
+        url: new URL(`/sessions/${sessionId}`, API_ORIGIN),
+        method: 'DELETE',
+        schema: closedSessionSchema,
+      })
+    } catch (error) {
+      if (!(error instanceof BankClientError) || !INACTIVE_SESSION_CODES.has(error.code)) {
+        throw error
+      }
+    }
+  }
+
+  /** @inheritdoc */
   async fetchTransactions(query: TransactionQuery): Promise<BankOperationBatch> {
     const { clock } = this.options
     const deadline = clock.monotonicMs() + SYNC_LIMIT_MS
@@ -215,7 +237,7 @@ export class EnableBankingClient implements BankClient {
  * @returns A bank client using the system clock and HTTP transport.
  * @throws RuntimeConfigError when startup configuration is invalid.
  */
-export function buildEnableBankingModule(): BankClient {
+export function buildEnableBankingModule(): BankClient & BankAccessCloser {
   const env = getRuntimeConfig()
   const config = {
     applicationId: env.ENABLE_BANKING_APPLICATION_ID,

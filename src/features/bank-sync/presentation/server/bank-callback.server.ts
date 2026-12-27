@@ -12,6 +12,15 @@ const SEE_OTHER = 303
 
 type CallbackModule = Pick<ReturnType<typeof getBankSyncModule>, 'authorization' | 'bank' | 'clock' | 'stateProvider' | 'sync'>
 
+let initialSyncBatches = 0
+
+/**
+ * @returns Whether this process has first syncs queued or running.
+ */
+export function hasInitialSyncs(): boolean {
+  return initialSyncBatches > 0
+}
+
 async function runFirstSyncs(params: { services: CallbackModule; accounts: readonly ConnectedAccount[]; userAgent?: string }) {
   for (const account of params.accounts) {
     const result = await syncBankAccount({
@@ -58,9 +67,10 @@ export async function handleBankCallback(params: { request: Request; getServices
     if (!result.ok) {
       return new Response(result.code, { status: BAD_REQUEST, headers: CALLBACK_HEADERS })
     }
+    initialSyncBatches++
     void runFirstSyncs({ services, accounts: result.accounts, userAgent }).catch(() => {
       logEvent({ event: 'bank_sync_failed', errorCode: 'UNEXPECTED' })
-    })
+    }).finally(() => { initialSyncBatches-- })
     return new Response(null, { status: SEE_OTHER, headers: { ...CALLBACK_HEADERS, Location: '/' } })
   } catch (error) {
     const code = bankSyncErrorCode(error)

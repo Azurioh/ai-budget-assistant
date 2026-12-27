@@ -11,8 +11,9 @@ const OWNER_LOGIN = ['owner', 'example.test'].join('@')
 const OTHER_LOGIN = ['other', 'example.test'].join('@')
 const LOGIN_HEADER = 'Tailscale-User-Login'
 const PAGE_HEADING = 'Budget assistant'
-const OWNER_STATUS = 'Owner access verified.'
-const SERVER_FUNCTION_ID = /id: "([a-f0-9]{64})",\s+name: "getStatus"/
+const READ_FAILURE = 'Could not load bank data.'
+const READ_ERROR_CODE = 'BANK_DATA_UNAVAILABLE'
+const SERVER_FUNCTION_ID = /id: "([a-f0-9]{64})",\s+name: "getBankDashboard"/
 const LISTENING_URL = /Listening on:\s+(http:\/\/127\.0\.0\.1:[0-9]+\/)/
 const TEST_TIMEOUT_MS = 5_000
 const API_PATH = '/api/unknown'
@@ -24,7 +25,7 @@ let serverFunctionPath: string
 async function findServerFunctionPath() {
   const files = await readdir(SSR_ASSETS)
   for (const file of files) {
-    if (file.startsWith('routes-') && file.endsWith('.mjs')) {
+    if (file.startsWith('bank-sync.functions-') && file.endsWith('.mjs')) {
       const source = await readFile(join(SSR_ASSETS, file), 'utf8')
       const id = SERVER_FUNCTION_ID.exec(source)?.[1]
       if (id) {
@@ -32,7 +33,7 @@ async function findServerFunctionPath() {
       }
     }
   }
-  throw new TypeError('The production build does not expose the status server function.')
+  throw new TypeError('The production build does not expose the dashboard server function.')
 }
 
 async function waitForServer(process: ChildProcess) {
@@ -71,7 +72,7 @@ beforeAll(async () => {
       ENABLE_BANKING_PRIVATE_KEY_PATH: '/example/unused-signing-key.pem',
       ENABLE_BANKING_REDIRECT_URL: 'https://app.example.test/api/bank/callback',
       BANK_ASPSP_NAME: 'Example Bank',
-      DATABASE_URL: 'postgresql://fictional@127.0.0.1:55450/budget_poc',
+      DATABASE_URL: 'postgresql://fictional@127.0.0.1:1/unreachable_test',
     },
     stdio: ['ignore', 'pipe', 'ignore'],
   })
@@ -108,7 +109,8 @@ describe('owner access on the production server', () => {
     expect(response.headers.get('Cache-Control')).toBe('no-store')
     const html = await response.text()
     expect(html).toContain(PAGE_HEADING)
-    expect(html).toContain(OWNER_STATUS)
+    expect(html).toContain(READ_FAILURE)
+    expect(html).not.toMatch(/ECONNREFUSED|unreachable_test|postgresql:\/\//)
     const stylesheet = /href="(\/assets\/[^"]+\.css)"/.exec(html)?.[1]
     if (!stylesheet) {
       throw new TypeError('The page does not include its stylesheet.')
@@ -137,7 +139,9 @@ describe('owner access on the production server', () => {
     const response = await request({ path: serverFunctionPath, login: OWNER_LOGIN })
     expect(response.status).toBe(200)
     expect(response.headers.get('Referrer-Policy')).toBe('no-referrer')
-    expect(await response.text()).toContain(OWNER_STATUS)
+    const body = await response.text()
+    expect(body).toContain(READ_ERROR_CODE)
+    expect(body).not.toMatch(/ECONNREFUSED|unreachable_test|postgresql:\/\//)
   })
 
   it('refuses a cross-site server function call even for the owner', async () => {

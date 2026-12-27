@@ -15,7 +15,8 @@
     "test": "vitest run",
     "scan:secrets": "bash scripts/scan-secrets.sh",
     "db:generate": "drizzle-kit generate",
-    "test:db": "vitest run --config vitest.db.config.ts"
+    "test:db": "vitest run --config vitest.db.config.ts",
+    "poc:wipe": "node scripts/poc-wipe.ts"
   },
   "dependencies": {
     "@tanstack/react-router": "1.172.1",

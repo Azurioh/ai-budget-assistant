@@ -92,6 +92,30 @@ describe('Enable Banking JWT', () => {
   })
 })
 
+describe('Enable Banking session closure', () => {
+  it('sends an authenticated DELETE for each session with no browser context', async () => {
+    const { request, client } = setup('192.0.2.10')
+    request.mockResolvedValueOnce(Response.json({ message: 'OK' }))
+    await client.closeSession(ID)
+    const [url, options] = request.mock.calls[0] ?? []
+    expect(new URL(String(url)).pathname).toBe(`/sessions/${ID}`)
+    expect(options).toMatchObject({ method: 'DELETE', redirect: 'error' })
+    const headers = new Headers(options?.headers)
+    expect(headers.get('Authorization')).toMatch(/^Bearer /)
+    expect(headers.has('Psu-User-Agent')).toBe(false)
+  })
+
+  it('accepts an already closed session and reports other failures without replaying the DELETE', async () => {
+    const { request, client } = setup()
+    request
+      .mockResolvedValueOnce(Response.json({ error: 'CLOSED_SESSION' }, { status: 403 }))
+      .mockResolvedValueOnce(Response.json({ error: 'ASPSP_TIMEOUT' }, { status: 500 }))
+    await expect(client.closeSession(ID)).resolves.toBeUndefined()
+    await expect(client.closeSession(ID)).rejects.toMatchObject({ code: 'ASPSP_TIMEOUT' })
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('Enable Banking transactions', () => {
   it('reads past an empty page, holds parameters constant, and maps each status', async () => {
     const { request, client } = setup()
