@@ -22,3 +22,35 @@ jobs:
           node-version: '26'
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile && pnpm lint && pnpm typecheck && pnpm build && pnpm test && pnpm scan:secrets
+      - run: pnpm db:generate && git diff --exit-code -- drizzle && test -z "$(git ls-files --others --exclude-standard -- drizzle)"
+
+  database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: budget_poc_test
+          POSTGRES_USER: budget_poc
+          POSTGRES_PASSWORD: ci_credential
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U budget_poc -d budget_poc_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - name: Test PostgreSQL storage
+        run: pnpm test:db
+        env:
+          TEST_DATABASE_URL: postgresql://budget_poc:ci_credential@127.0.0.1:${{ job.services.postgres.ports[5432] }}/budget_poc_test

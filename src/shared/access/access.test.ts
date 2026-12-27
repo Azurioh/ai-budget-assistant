@@ -71,6 +71,7 @@ beforeAll(async () => {
       ENABLE_BANKING_PRIVATE_KEY_PATH: '/example/unused-signing-key.pem',
       ENABLE_BANKING_REDIRECT_URL: 'https://app.example.test/api/bank/callback',
       BANK_ASPSP_NAME: 'Example Bank',
+      DATABASE_URL: 'postgresql://fictional@127.0.0.1:55450/budget_poc',
     },
     stdio: ['ignore', 'pipe', 'ignore'],
   })

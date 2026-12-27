@@ -13,22 +13,28 @@
     "lint": "oxlint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "scan:secrets": "bash scripts/scan-secrets.sh"
+    "scan:secrets": "bash scripts/scan-secrets.sh",
+    "db:generate": "drizzle-kit generate",
+    "test:db": "vitest run --config vitest.db.config.ts"
   },
   "dependencies": {
     "@tanstack/react-router": "1.172.1",
     "@tanstack/react-start": "1.170.3",
+    "drizzle-orm": "0.45.4",
     "jose": "6.3.1",
     "nitro": "3.0.26122300",
+    "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
+    "@types/pg": "8.23.1",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.4.0",
+    "drizzle-kit": "0.31.11",
     "oxlint": "1.99.0",
     "typescript": "7.1.2",
     "vite": "8.4.6",

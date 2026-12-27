@@ -1,0 +1,123 @@
+import { randomUUID } from 'node:crypto'
+import { eq } from 'drizzle-orm'
+import { drizzle } from 'drizzle-orm/node-postgres'
+import { migrate } from 'drizzle-orm/node-postgres/migrator'
+import { afterAll, beforeAll, expect, it } from 'vitest'
+import type { SyncStart } from '@/features/bank-sync/application/ports/sync.repository'
+import { accounts, authAttempts, syncRuns, transactions } from '@/features/bank-sync/infrastructure/database/bank-sync-schema.server'
+import { DrizzleAuthorizationRepository } from '@/features/bank-sync/infrastructure/database/drizzle-authorization.repository.server'
+import { DrizzleSyncRepository } from '@/features/bank-sync/infrastructure/database/drizzle-sync.repository.server'
+import { toOperationRow } from '@/features/bank-sync/infrastructure/database/operation-row.mapper.server'
+import { authorizationStateProvider } from '@/features/bank-sync/infrastructure/di/authorization-state.server'
+import {
+  BOOKED_OPERATION, FICTIONAL_ACCOUNT, FICTIONAL_SESSION, makeBankBatch, PENDING_OPERATION, SYNC_DATE,
+} from '@/features/bank-sync/infrastructure/memory/bank-fixtures'
+import { requireTestDatabaseUrl } from '@/shared/config/test-database-config'
+import { createPostgresPool } from '@/shared/database/postgres-pool.server'
+
+const dbPool = createPostgresPool(requireTestDatabaseUrl())
+const db = drizzle({ client: dbPool })
+const authorization = new DrizzleAuthorizationRepository(db)
+const sync = new DrizzleSyncRepository(db)
+const STALE_BEFORE = new Date('2026-03-15T11:45:00Z')
+const STATE_EXPIRY = new Date('2026-03-15T12:30:00Z')
+const UNIQUE_VIOLATION = { cause: { code: '23505' } }
+const BOOKED = makeBankBatch({ booked: [BOOKED_OPERATION], pending: [] })
+
+beforeAll(() => migrate(db, { migrationsFolder: './drizzle' }))
+afterAll(() => dbPool.end())
+
+async function createAccount() {
+  const access = { ...FICTIONAL_ACCOUNT, identificationHash: randomUUID() }
+  const session = { ...FICTIONAL_SESSION, accounts: [access] }
+  const [account] = await authorization.saveAuthorization({ session, requestedKind: 'personal', now: SYNC_DATE })
+  expect(account).toBeDefined()
+  return { accountId: account?.accountId ?? '', connectionId: account?.connectionId ?? '', access, session }
+}
+
+function requireRun(result: SyncStart) {
+  expect(result).toMatchObject({ ok: true })
+  if (!result.ok) {
+    throw new TypeError('Expected an acquired sync run')
+  }
+  return result.run
+}
+
+it('migrates the database, makes callback states unique, and consumes each state once', async () => {
+  const stateHash = authorizationStateProvider.digest(authorizationStateProvider.generate())
+  const attempt = { stateHash, requestedKind: 'professional', createdAt: SYNC_DATE, expiresAt: STATE_EXPIRY } as const
+  await authorization.createAttempt(attempt)
+  await expect(db.insert(authAttempts).values(attempt)).rejects.toMatchObject(UNIQUE_VIOLATION)
+  const input = { stateHash, now: SYNC_DATE }
+  const consumed = await Promise.all([authorization.consumeAttempt(input), authorization.consumeAttempt(input)])
+  expect(consumed).toEqual(expect.arrayContaining(['professional', null]))
+  await expect(authorization.consumeAttempt(input)).resolves.toBeNull()
+})
+
+it('enforces unique account fingerprints, booked keys and running ownership in PostgreSQL', async () => {
+  const { accountId, access, connectionId } = await createAccount()
+  await expect(db.insert(accounts).values({
+    identificationHash: access.identificationHash, connectionId, uid: access.uid, kind: 'personal',
+  })).rejects.toMatchObject(UNIQUE_VIOLATION)
+  const start = { accountId, now: SYNC_DATE, staleBefore: STALE_BEFORE }
+  const result = await Promise.all([sync.start(start), sync.start(start)])
+  const winner = result.find((candidate) => candidate.ok)
+  expect(winner).toBeDefined()
+  expect(result).toContainEqual({ ok: false, code: 'SYNC_IN_PROGRESS' })
+  if (!winner) {
+    throw new TypeError('Expected one concurrent sync to win')
+  }
+  await expect(db.insert(syncRuns).values({
+    accountId, status: 'running', strategy: 'longest', startedAt: SYNC_DATE,
+  })).rejects.toMatchObject(UNIQUE_VIOLATION)
+  await expect(sync.succeed({ run: winner.run, now: SYNC_DATE, batch: BOOKED })).resolves.toMatchObject({ inserted: 1 })
+  const duplicate = toOperationRow({
+    accountId, operation: BOOKED_OPERATION, dedupKey: BOOKED_OPERATION.dedupKey, firstSeenAt: SYNC_DATE,
+  })
+  await expect(db.insert(transactions).values(duplicate)).rejects.toMatchObject(UNIQUE_VIOLATION)
+})
+
+it('rolls back a partial write and replaces pending rows on a successful retry', async () => {
+  const { accountId } = await createAccount()
+  const start = { accountId, now: SYNC_DATE, staleBefore: STALE_BEFORE }
+  const initial = requireRun(await sync.start(start))
+  await expect(sync.succeed({
+    run: initial, now: SYNC_DATE, batch: makeBankBatch({ booked: [], pending: [PENDING_OPERATION] }),
+  })).resolves.toMatchObject({ inserted: 0, pending: 1 })
+  const pending = await db.select().from(transactions).where(eq(transactions.accountId, accountId))
+  expect(pending).toHaveLength(1)
+  expect(pending[0]?.status).toBe('pending')
+
+  const failed = requireRun(await sync.start(start))
+  const batch = makeBankBatch({ booked: [BOOKED_OPERATION], pending: [{ ...PENDING_OPERATION, amountCents: -1 }] })
+  await expect(sync.succeed({ run: failed, now: SYNC_DATE, batch })).rejects.toMatchObject({ code: 'DATABASE_ERROR' })
+  await expect(db.select().from(transactions).where(eq(transactions.accountId, accountId))).resolves.toEqual(pending)
+  await expect(db.select({ status: syncRuns.status }).from(syncRuns).where(eq(syncRuns.id, failed.id)))
+    .resolves.toEqual([{ status: 'running' }])
+  await sync.fail({ run: failed, now: SYNC_DATE, code: 'DATABASE_ERROR' })
+  const retry = requireRun(await sync.start(start))
+  await expect(sync.succeed({ run: retry, now: SYNC_DATE, batch: BOOKED })).resolves.toMatchObject({ inserted: 1, pending: 0 })
+  await expect(db.select({ status: transactions.status }).from(transactions).where(eq(transactions.accountId, accountId)))
+    .resolves.toEqual([{ status: 'booked' }])
+})
+
+it('preserves the corrected kind and booked rows on reconnect with a new bank UID', async () => {
+  const { accountId, connectionId, access, session } = await createAccount()
+  const start = { accountId, now: SYNC_DATE, staleBefore: STALE_BEFORE }
+  const initial = requireRun(await sync.start(start))
+  await expect(sync.succeed({ run: initial, now: SYNC_DATE, batch: BOOKED })).resolves.toMatchObject({ inserted: 1 })
+  await db.update(accounts).set({ kind: 'professional', kindSetByOwner: true }).where(eq(accounts.id, accountId))
+  const uid = 'e3333333-3333-4333-8333-333333333333'
+  const reconnected = await authorization.saveAuthorization({
+    session: { ...session, accounts: [{ ...access, uid, kind: 'personal' }] },
+    requestedKind: 'personal',
+    now: SYNC_DATE,
+  })
+  expect(reconnected).toEqual([{ accountId, connectionId: expect.any(String) }])
+  expect(reconnected[0]?.connectionId).not.toBe(connectionId)
+  await expect(db.select({ uid: accounts.uid, kind: accounts.kind }).from(accounts)
+    .where(eq(accounts.identificationHash, access.identificationHash))).resolves.toEqual([{ uid, kind: 'professional' }])
+  const retry = requireRun(await sync.start(start))
+  expect(retry).toMatchObject({ uid, strategy: 'longest' })
+  await expect(sync.succeed({ run: retry, now: SYNC_DATE, batch: BOOKED })).resolves.toMatchObject({ inserted: 0, alreadyKnown: 1 })
+})

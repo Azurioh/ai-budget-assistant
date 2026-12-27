@@ -11,12 +11,14 @@ const BASE_ENV = {
   ENABLE_BANKING_PRIVATE_KEY_PATH: '/example/unused-signing-key.pem',
   ENABLE_BANKING_REDIRECT_URL: 'https://app.example.test/api/bank/callback',
   BANK_ASPSP_NAME: 'Example Bank',
+  DATABASE_URL: 'postgresql://fictional@127.0.0.1:55450/budget_poc',
 }
 const BANK_VARIABLES = [
   'ENABLE_BANKING_APPLICATION_ID',
   'ENABLE_BANKING_PRIVATE_KEY_PATH',
   'ENABLE_BANKING_REDIRECT_URL',
   'BANK_ASPSP_NAME',
+  'DATABASE_URL',
 ] as const
 
 describe('production startup configuration', () => {
@@ -40,6 +42,7 @@ describe('production startup configuration', () => {
     ['BANK_ASPSP_NAME', ' '],
     ['ENABLE_BANKING_PRIVATE_KEY_PATH', 'invented-relative-path'],
     ['ENABLE_BANKING_REDIRECT_URL', 'invented-invalid-url'],
+    ['DATABASE_URL', 'invented-invalid-database-url'],
     ['BANK_PSU_IP', 'invented-invalid-ip'],
   ])('refuses invalid %s without printing its value', (variable, value) => {
     const child = spawnSync(process.execPath, [SERVER_ENTRY], {
