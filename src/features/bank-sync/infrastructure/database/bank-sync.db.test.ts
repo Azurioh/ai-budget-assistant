@@ -4,7 +4,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { SyncStart } from '@/features/bank-sync/application/ports/sync.repository'
-import { deduplicateBooked } from '@/features/bank-sync/domain/deduplicate-booked.server'
+import { deduplicateBooked, prepareBookedOperation } from '@/features/bank-sync/domain/deduplicate-booked.server'
 import { accounts, authAttempts, syncRuns, transactions } from '@/features/bank-sync/infrastructure/database/bank-sync-schema.server'
 import { DrizzleAuthorizationRepository } from '@/features/bank-sync/infrastructure/database/drizzle-authorization.repository.server'
 import { DrizzleBankDashboardRepository } from '@/features/bank-sync/infrastructure/database/drizzle-bank-dashboard.repository.server'
@@ -92,7 +92,7 @@ it('stores ranked keys from the real generator and treats reordered and overlapp
     { rows: [second, first, first], inserted: 0, alreadyKnown: 3 },
   ]
   for (const { rows, inserted, alreadyKnown } of fetches) {
-    const booked = deduplicateBooked(rows).operations
+    const booked = deduplicateBooked(rows.map(prepareBookedOperation)).operations
     const run = requireRun(await sync.start(start))
     await expect(sync.succeed({ run, now: SYNC_DATE, batch: makeBankBatch({ booked, pending: [] }) }))
       .resolves.toMatchObject({ inserted, alreadyKnown })

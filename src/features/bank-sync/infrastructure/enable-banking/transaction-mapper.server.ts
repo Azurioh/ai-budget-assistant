@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { BankOperation, IgnoredBankStatus } from '@/features/bank-sync/domain/bank-operation'
-import { maskIbans } from '@/features/bank-sync/domain/mask-ibans'
+import { prepareBookedOperation, type PreparedBookedOperation } from '@/features/bank-sync/domain/deduplicate-booked.server'
+import { maskOperationText } from '@/features/bank-sync/domain/mask-ibans'
 import { parseAmountCents } from '@/features/bank-sync/domain/parse-amount-cents'
 import { dateFromIso } from '@/shared/providers/real-date.provider'
 
@@ -24,13 +25,13 @@ const operationSchema = z.object({
 })
 
 type MappingResult =
-  | { kind: 'booked'; operation: BankOperation & { status: 'booked' } }
+  | { kind: 'booked'; booked: PreparedBookedOperation }
   | { kind: 'pending'; operation: BankOperation & { status: 'pending' } }
   | { kind: 'ignored'; status: IgnoredBankStatus }
   | { kind: 'unreadable' }
 
-function maskText(value: string | null | undefined): string | null {
-  return value == null || value.trim() === '' ? null : maskIbans(value)
+function nonBlankText(value: string | null | undefined): string | null {
+  return value == null || value.trim() === '' ? null : value
 }
 
 function parseDate(value: string | null | undefined): Date | null {
@@ -78,14 +79,14 @@ export function mapTransaction(value: unknown): MappingResult {
     transactionDate,
     valueDate,
     effectiveDate,
-    label: maskText(transaction.remittance_information?.join(' ')) ?? maskText(transaction.note),
-    counterparty: maskText(credit ? transaction.debtor?.name : transaction.creditor?.name),
-    bankCode: maskText(transaction.bank_transaction_code?.code),
-    entryReference: maskText(transaction.entry_reference),
+    label: nonBlankText(transaction.remittance_information?.join(' ')) ?? nonBlankText(transaction.note),
+    counterparty: nonBlankText(credit ? transaction.debtor?.name : transaction.creditor?.name),
+    bankCode: nonBlankText(transaction.bank_transaction_code?.code),
+    entryReference: nonBlankText(transaction.entry_reference),
   } satisfies Omit<BankOperation, 'status'>
 
   if (status === 'BOOK') {
-    return { kind: 'booked', operation: { ...operation, status: 'booked' } }
+    return { kind: 'booked', booked: prepareBookedOperation(operation) }
   }
-  return { kind: 'pending', operation: { ...operation, status: 'pending' } }
+  return { kind: 'pending', operation: { ...maskOperationText(operation), status: 'pending' } }
 }

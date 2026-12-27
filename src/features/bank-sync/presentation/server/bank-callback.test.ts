@@ -153,6 +153,34 @@ describe('bank authorization callback', () => {
     expect(fixture.repository.connections.size).toBe(0)
   })
 
+  it.each([
+    { code: 'NETWORK_ERROR', cause: new TypeError(LABEL) },
+    { code: 'REQUEST_TIMEOUT', cause: new DOMException(LABEL, 'TimeoutError') },
+  ])('warns about an open access when the session response stream fails ($code)', async ({ code, cause }) => {
+    const logs = captureConsole()
+    const fixture = setup()
+    const body = new ReadableStream({ start(controller) { controller.error(cause) } })
+    const request = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(body))
+    const client = new EnableBankingClient({
+      config: { applicationId: 'fictional-app', keyPath: 'unused', bankName: BANK_NAME, redirectUrl: CALLBACK_URL },
+      request,
+      clock: fixture.clock,
+    })
+    fixture.bank.exchangeCode.mockImplementation(client.exchangeCode.bind(client))
+    const state = await start(fixture)
+    const response = await callback({ fixture, state })
+    expect(response.status).toBe(400)
+    await expect(response.text()).resolves.toBe(`${code}. Bank access may still be open. Revoke it from your bank or Enable Banking.`)
+    await expect((await callback({ fixture, state })).text()).resolves.toBe('INVALID_STATE')
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(request.mock.calls[0]?.[1]?.method).toBe('POST')
+    expect(new URL(String(request.mock.calls[0]?.[0])).pathname).toBe('/sessions')
+    expect(fixture.accessCloser.closeSession).not.toHaveBeenCalled()
+    expect(fixture.bank.fetchTransactions).not.toHaveBeenCalled()
+    expect(fixture.repository.connections.size).toBe(0)
+    expect(JSON.stringify(logs.flatMap((log) => log.mock.calls))).not.toContain(LABEL)
+  })
+
   it.each([true, false])('handles save failure with commit not attempted = %s', async (commitNotAttempted) => {
     captureConsole()
     const fixture = setup()

@@ -1,19 +1,31 @@
-const IBAN_START = /[A-Za-z]{2}\d{2}/gu
-// Electronic lengths from SWIFT's IBAN Registry, release 103.
-const COUNTRY_LENGTHS: Readonly<Record<string, number | undefined>> = {
-  AD: 24, AE: 23, AL: 28, AT: 20, AZ: 28, BA: 20, BE: 16, BG: 22,
-  BH: 22, BI: 27, BR: 29, BY: 28, CH: 21, CR: 22, CY: 28, CZ: 24,
-  DE: 22, DJ: 27, DK: 18, DO: 28, EE: 20, EG: 29, ES: 24, FI: 18,
-  FK: 18, FO: 18, FR: 27, GB: 22, GE: 22, GI: 23, GL: 18, GR: 27,
-  GT: 28, HN: 28, HR: 21, HU: 28, IE: 22, IL: 23, IQ: 23, IS: 26,
-  IT: 27, JO: 30, KW: 30, KZ: 20, LB: 28, LC: 32, LI: 21, LT: 20,
-  LU: 20, LV: 21, LY: 25, MC: 27, MD: 24, ME: 22, MK: 19, MN: 20,
-  MR: 27, MT: 31, MU: 30, NI: 28, NL: 18, NO: 15, OM: 23, PK: 24,
-  PL: 28, PS: 29, PT: 25, QA: 29, RO: 24, RS: 22, RU: 33, SA: 24,
-  SC: 31, SD: 18, SE: 24, SI: 19, SK: 24, SM: 27, SO: 23, ST: 25,
-  SV: 28, TL: 23, TN: 24, TR: 26, UA: 29, VA: 22, VG: 24, XK: 20,
-  YE: 30,
-}
+import type { BankOperation } from '@/features/bank-sync/domain/bank-operation'
+
+// SWIFT IBAN Registry release 103, with consecutive runs of the same type combined.
+// In the BBAN notation, n = digits, a = letters, c = alphanumeric.
+const BBAN_FORMATS = {
+  AD: '8!n12!c', AE: '19!n', AL: '8!n16!c', AT: '16!n', AZ: '4!a20!c',
+  BA: '16!n', BE: '12!n', BG: '4!a6!n8!c', BH: '4!a14!c', BI: '23!n',
+  BR: '8!c15!n2!c', BY: '4!c4!n16!c', CH: '5!n12!c', CR: '18!n', CY: '8!n16!c',
+  CZ: '20!n', DE: '18!n', DJ: '23!n', DK: '14!n', DO: '4!c20!n',
+  EE: '16!n', EG: '25!n', ES: '20!n', FI: '14!n', FK: '2!a12!n',
+  FO: '14!n', FR: '10!n11!c2!n', GB: '4!a14!n', GE: '2!a16!n', GI: '4!a15!c',
+  GL: '14!n', GR: '7!n16!c', GT: '24!c', HN: '4!a20!n', HR: '17!n',
+  HU: '24!n', IE: '4!a14!n', IL: '19!n', IQ: '4!a15!n', IS: '22!n',
+  IT: '1!a10!n12!c', JO: '4!a4!n18!c', KW: '4!a22!c', KZ: '3!n13!c', LB: '4!n20!c',
+  LC: '4!a24!c', LI: '5!n12!c', LT: '16!n', LU: '3!n13!c', LV: '4!a13!c',
+  LY: '21!n', MC: '10!n11!c2!n', MD: '20!c', ME: '18!n', MK: '3!n10!c2!n',
+  MN: '16!n', MR: '23!n', MT: '4!a5!n18!c', MU: '4!a19!n3!a', NI: '4!a20!n',
+  NL: '4!a10!n', NO: '11!n', OM: '3!n16!c', PK: '4!a16!c', PL: '24!n',
+  PS: '4!a21!c', PT: '21!n', QA: '4!a21!c', RO: '4!a16!c', RS: '18!n',
+  RU: '14!n15!c', SA: '2!n18!c', SC: '4!a20!n3!a', SD: '14!n', SE: '20!n',
+  SI: '15!n', SK: '20!n', SM: '1!a10!n12!c', SO: '19!n', ST: '21!n',
+  SV: '4!a20!n', TL: '19!n', TN: '20!n', TR: '6!n16!c', UA: '6!n19!c',
+  VA: '18!n', VG: '4!a16!n', XK: '16!n', YE: '4!a4!n18!c',
+} as const
+const CHARACTER_CLASSES = { n: '[0-9]', a: '[A-Z]', c: '[A-Z0-9]' } as const
+const BBAN_RUN = /(\d+)!([nac])/gu
+const SPACE = /[\s\u0085]/u
+const IBAN_START = new RegExp(`([A-Za-z])${SPACE.source}*([A-Za-z])${SPACE.source}*(\\d)${SPACE.source}*(\\d)`, 'gu')
 const IBAN_PREFIX_LENGTH = 4
 const CHECKSUM_MODULUS = 97
 const LETTER_OFFSET = 55
@@ -21,7 +33,17 @@ const DIGIT_OFFSET = 48
 const LETTER_START = 65
 const LAST_FOUR = -4
 const ALPHANUMERIC = /[A-Za-z0-9]/u
-const SPACE = /\p{Zs}/u
+
+function compileBbanFormat(format: string) {
+  let length = IBAN_PREFIX_LENGTH
+  const pattern = format.replace(BBAN_RUN, (_run, count: string, type: keyof typeof CHARACTER_CLASSES) => {
+    length += Number(count)
+    return `${CHARACTER_CLASSES[type]}{${count}}`
+  })
+  return { length, pattern: new RegExp(`^${pattern}$`, 'u') }
+}
+
+const COUNTRY_FORMATS = new Map(Object.entries(BBAN_FORMATS).map(([country, format]) => [country, compileBbanFormat(format)]))
 
 function validChecksum(iban: string): boolean {
   const rearranged = iban.slice(IBAN_PREFIX_LENGTH) + iban.slice(0, IBAN_PREFIX_LENGTH)
@@ -41,13 +63,13 @@ function validChecksum(iban: string): boolean {
 
 function findIban(params: { text: string; start: number; prefix: string }) {
   const { text, start, prefix } = params
-  const length = COUNTRY_LENGTHS[prefix.slice(0, 2)]
-  if (length === undefined) {
+  const format = COUNTRY_FORMATS.get(prefix.slice(0, 2))
+  if (format === undefined) {
     return null
   }
   let iban = prefix
 
-  for (let index = start; index < text.length && iban.length < length; index++) {
+  for (let index = start; index < text.length && iban.length < format.length; index++) {
     const character = text.charAt(index)
     if (SPACE.test(character)) {
       continue
@@ -58,7 +80,7 @@ function findIban(params: { text: string; start: number; prefix: string }) {
 
     iban += character.toUpperCase()
     const end = index + 1
-    if (iban.length === length && validChecksum(iban)) {
+    if (iban.length === format.length && format.pattern.test(iban.slice(IBAN_PREFIX_LENGTH)) && validChecksum(iban)) {
       return { end, lastFour: iban.slice(LAST_FOUR) }
     }
   }
@@ -67,7 +89,7 @@ function findIban(params: { text: string; start: number; prefix: string }) {
 }
 
 /**
- * Masks checksum-valid IBANs in text while keeping the final four characters.
+ * Masks IBANs matching their national format and checksum, keeping the final four characters.
  * @param text The original label, name, reference or operation code.
  * @returns Plain text with any detected IBAN replaced.
  */
@@ -80,8 +102,9 @@ export function maskIbans(text: string): string {
     if (index < cursor) {
       continue
     }
-    const prefix = matchStart[0].toUpperCase()
-    const match = findIban({ text, start: index + prefix.length, prefix })
+    const [original, firstLetter, secondLetter, firstDigit, secondDigit] = matchStart
+    const prefix = `${firstLetter}${secondLetter}${firstDigit}${secondDigit}`.toUpperCase()
+    const match = findIban({ text, start: index + original.length, prefix })
     if (match !== null) {
       masked += text.slice(cursor, index) + `[IBAN …${match.lastFour}]`
       cursor = match.end
@@ -89,4 +112,20 @@ export function maskIbans(text: string): string {
   }
 
   return masked + text.slice(cursor)
+}
+
+/**
+ * Masks every retained bank text field on an operation.
+ * @param operation The operation before assigning a booked or pending status.
+ * @returns The operation data with only masked bank text.
+ */
+export function maskOperationText(operation: Omit<BankOperation, 'status'>): Omit<BankOperation, 'status'> {
+  const { label, counterparty, bankCode, entryReference } = operation
+  return {
+    ...operation,
+    label: label === null ? null : maskIbans(label),
+    counterparty: counterparty === null ? null : maskIbans(counterparty),
+    bankCode: bankCode === null ? null : maskIbans(bankCode),
+    entryReference: entryReference === null ? null : maskIbans(entryReference),
+  }
 }

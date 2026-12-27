@@ -52,12 +52,14 @@ export type BankErrorCode =
 export class BankClientError extends Error {
   readonly status: number | null
   readonly code: BankErrorCode
+  readonly accessMayBeOpen: boolean
 
-  /** @param params The safe bank error code and optional HTTP status. */
-  constructor(params: { code: BankErrorCode; status?: number }) {
+  /** @param params The safe bank error code, HTTP status and possible open-access flag. */
+  constructor(params: { code: BankErrorCode; status?: number; accessMayBeOpen?: boolean }) {
     super(`Bank request failed (${params.code})`)
     this.name = 'BankClientError'
     this.status = params.status ?? null
     this.code = params.code
+    this.accessMayBeOpen = params.accessMayBeOpen ?? false
   }
 }

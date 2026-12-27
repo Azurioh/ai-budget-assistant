@@ -3,7 +3,7 @@ import type { BankAccessCloser } from '@/features/bank-sync/application/ports/ba
 import type { BankClient, TransactionQuery } from '@/features/bank-sync/application/ports/bank-client'
 import { BankClientError } from '@/features/bank-sync/application/ports/bank-client-error'
 import type { BankOperation, BankOperationBatch, IgnoredBankStatus } from '@/features/bank-sync/domain/bank-operation'
-import { deduplicateBooked } from '@/features/bank-sync/domain/deduplicate-booked.server'
+import { deduplicateBooked, type PreparedBookedOperation } from '@/features/bank-sync/domain/deduplicate-booked.server'
 import { maskIbans } from '@/features/bank-sync/domain/mask-ibans'
 import { BankHttp } from '@/features/bank-sync/infrastructure/enable-banking/bank-http.server'
 import { mapTransaction } from '@/features/bank-sync/infrastructure/enable-banking/transaction-mapper.server'
@@ -15,7 +15,9 @@ const API_ORIGIN = 'https://api.enablebanking.com'
 const COUNTRY = 'FR'
 const PAGE_LIMIT = 500
 const SYNC_DATA_LIMIT_BYTES = 16 * 1024 * 1024
-const MAX_FINGERPRINT_LENGTH = 1024
+const MAX_FINGERPRINT_BYTES = 1024
+const CONTROL_CHARACTER = /\p{Cc}/u
+const NON_WHITESPACE = /[^\s\u0085]/u
 const SYNC_LIMIT_MS = 10 * 60 * 1000
 const accountIdSchema = z.uuid()
 const sessionIdSchema = z.uuid()
@@ -29,8 +31,7 @@ const institutionSchema = z.object({
   })),
 })
 const authSchema = z.object({ url: z.url({ protocol: /^https$/ }).pipe(z.string().refine(isCredentialFree)) })
-const fingerprintPart = z.base64().min(1)
-const fingerprintSchema = z.string().min(1).max(MAX_FINGERPRINT_LENGTH).pipe(z.string().refine(isFingerprint))
+const fingerprintSchema = z.string().refine(isFingerprint)
 const sessionIdResponseSchema = z.object({ session_id: sessionIdSchema })
 const sessionSchema = z.object({
   session_id: sessionIdSchema,
@@ -64,9 +65,9 @@ function isCredentialFree(value: string): boolean {
 }
 
 function isFingerprint(value: string): boolean {
-  const parts = value.split('.')
-  return parts.length === 2 && parts.every((part) => fingerprintPart.safeParse(part).success)
-    && maskIbans(value) === value
+  // The text column also has a unique B-tree index. Bound the encoded size.
+  return Buffer.byteLength(value, 'utf8') <= MAX_FINGERPRINT_BYTES
+    && NON_WHITESPACE.test(value) && !CONTROL_CHARACTER.test(value) && maskIbans(value) === value
 }
 
 function lastFourIban(value: string | null | undefined): string | null {
@@ -154,6 +155,11 @@ export class EnableBankingClient implements BankClient, BankAccessCloser {
       schema: z.unknown(),
       userAgent: params.userAgent,
       body: { code: params.code },
+    }).catch((error: unknown) => {
+      if (error instanceof BankClientError && (error.code === 'NETWORK_ERROR' || error.code === 'REQUEST_TIMEOUT')) {
+        throw new BankClientError({ code: error.code, accessMayBeOpen: true })
+      }
+      throw error
     })
     const session = sessionSchema.safeParse(body)
     if (!session.success) {
@@ -217,7 +223,7 @@ export class EnableBankingClient implements BankClient, BankAccessCloser {
     const baseUrl = transactionUrl(query)
     const keys = new Set<string>()
     const budget = { remainingBytes: SYNC_DATA_LIMIT_BYTES }
-    const booked: (BankOperation & { status: 'booked' })[] = []
+    const booked: PreparedBookedOperation[] = []
     const pending: BankOperation[] = []
     const ignoredByStatus: Record<IgnoredBankStatus, number> = { SCHD: 0, CNCL: 0, RJCT: 0, OTHR: 0 }
     let continuation: string | null = null
@@ -236,7 +242,7 @@ export class EnableBankingClient implements BankClient, BankAccessCloser {
       for (const raw of page.transactions) {
         const result = mapTransaction(raw)
         switch (result.kind) {
-          case 'booked': booked.push(result.operation); break
+          case 'booked': booked.push(result.booked); break
           case 'pending': pending.push(result.operation); break
           case 'ignored': ignoredByStatus[result.status]++; break
           case 'unreadable': unreadable++; break

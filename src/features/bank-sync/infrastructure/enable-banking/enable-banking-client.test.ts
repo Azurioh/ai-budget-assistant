@@ -117,6 +117,29 @@ describe('Enable Banking session closure', () => {
 })
 
 describe('Enable Banking transactions', () => {
+  it('keeps rank-one keys distinct when different bank text masks to the same value', async () => {
+    const { client, request } = setup()
+    const first = ['FR29', '0000', '0000', '0000', '0000', '0001', '234'].join('')
+    const second = ['FR77', '0000', '0000', '0000', '0000', '0011', '234'].join('')
+    for (const iban of [first, second]) {
+      request.mockResolvedValueOnce(page([{
+        ...FIXTURE, remittance_information: [`SEPA${iban}END`],
+        debtor: { name: iban }, entry_reference: iban, bank_transaction_code: { code: iban },
+      }], null))
+    }
+
+    const [before] = (await client.fetchTransactions(QUERY)).booked
+    const [after] = (await client.fetchTransactions(QUERY)).booked
+    const masked = {
+      label: 'SEPA[IBAN …1234]END', counterparty: '[IBAN …1234]',
+      entryReference: '[IBAN …1234]', bankCode: '[IBAN …1234]',
+    }
+    expect(before).toMatchObject(masked)
+    expect(after).toMatchObject(masked)
+    expect(JSON.stringify([before, after])).not.toContain(first)
+    expect(JSON.stringify([before, after])).not.toContain(second)
+    expect(before?.dedupKey).not.toBe(after?.dedupKey)
+  })
   it('reads past an empty page, holds parameters constant, and maps each status', async () => {
     const { request, client } = setup()
     const iban = ['FR29', '0000', '0000', '0000', '0000', '0001', '234'].join(' ')
@@ -303,8 +326,12 @@ describe('Enable Banking consent', () => {
   it.each([
     { sessionId: 'not-a-uuid', uid: ID, fingerprint: FINGERPRINT, expected: 'ACCESS_MAY_BE_OPEN', calls: 1 },
     { sessionId: ID, uid: '..', fingerprint: FINGERPRINT, expected: 'INVALID_RESPONSE', calls: 2 },
-    { sessionId: ID, uid: ID, fingerprint: 'not a fingerprint', expected: 'INVALID_RESPONSE', calls: 2 },
+    { sessionId: ID, uid: ID, fingerprint: '   ', expected: 'INVALID_RESPONSE', calls: 2 },
+    { sessionId: ID, uid: ID, fingerprint: 'opaque\u0085hash', expected: 'INVALID_RESPONSE', calls: 2 },
+    { sessionId: ID, uid: ID, fingerprint: 'opaque\u0000hash', expected: 'INVALID_RESPONSE', calls: 2 },
+    { sessionId: ID, uid: ID, fingerprint: 'é'.repeat(513), expected: 'INVALID_RESPONSE', calls: 2 },
     { sessionId: ID, uid: ID, fingerprint: `W1sicmVmIl1d.X${COMPACT_IBAN}`, expected: 'INVALID_RESPONSE', calls: 2 },
+    { sessionId: ID, uid: ID, fingerprint: `Ref:F R 2 9 ${COMPACT_IBAN.slice(4)}END`, expected: 'INVALID_RESPONSE', calls: 2 },
   ])('rejects invalid exchange identifiers and closes the session when identifiable', async (input) => {
     const { client, request } = setup()
     request.mockResolvedValueOnce(Response.json({
@@ -318,6 +345,19 @@ describe('Enable Banking consent', () => {
       expect(request.mock.calls[1]?.[1]?.method).toBe('DELETE')
       expect(new URL(String(request.mock.calls[1]?.[0])).pathname).toBe(`/sessions/${ID}`)
     }
+  })
+
+  it.each(['a4'.repeat(32), ' opaque:hash / +? ', 'é'.repeat(512)])('keeps opaque account fingerprints intact (%j)', async (fingerprint) => {
+    const { client, request } = setup()
+    request.mockResolvedValueOnce(Response.json({
+      session_id: ID,
+      access: { valid_until: '2026-04-04T10:00:00.000Z' },
+      accounts: [{ uid: ID, identification_hash: fingerprint }, { uid: null, identification_hash: fingerprint }],
+    }))
+    await expect(client.exchangeCode({ code: 'invented-code' })).resolves.toMatchObject({
+      accounts: [{ uid: ID, identificationHash: fingerprint }],
+    })
+    expect(request).toHaveBeenCalledTimes(1)
   })
 
   it.each(['name', ':password', '%61:p'])('rejects credentials in a consent URL (%s)', async (credentials) => {

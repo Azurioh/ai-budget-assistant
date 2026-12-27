@@ -1,4 +1,5 @@
 import { bankSyncErrorCode } from '@/features/bank-sync/application/bank-sync-error-code'
+import { BankClientError } from '@/features/bank-sync/application/ports/bank-client-error'
 import { completeBankAuthorization } from '@/features/bank-sync/application/complete-bank-authorization'
 import type { BankAccessCloser } from '@/features/bank-sync/application/ports/bank-access.repository'
 import type { ConnectedAccount } from '@/features/bank-sync/application/ports/authorization.repository'
@@ -85,7 +86,12 @@ export async function handleBankCallback(params: { request: Request; getServices
     const code = bankSyncErrorCode(error)
     const status = code === 'UNEXPECTED' || code === 'DATABASE_ERROR' ? INTERNAL_ERROR : BAD_REQUEST
     logEvent({ event: 'bank_callback_failed', httpStatus: status, errorCode: code })
-    const message = code === 'ACCESS_MAY_BE_OPEN' ? REVOCATION_WARNING : code
-    return new Response(message, { status, headers: CALLBACK_HEADERS })
+    if (code === 'ACCESS_MAY_BE_OPEN') {
+      return new Response(REVOCATION_WARNING, { status, headers: CALLBACK_HEADERS })
+    }
+    if (error instanceof BankClientError && error.accessMayBeOpen) {
+      return new Response(`${code}. ${REVOCATION_WARNING}`, { status, headers: CALLBACK_HEADERS })
+    }
+    return new Response(code, { status, headers: CALLBACK_HEADERS })
   }
 }
