@@ -31,5 +31,5 @@ Repeat this section for each account.
 - Card operation count by label (guess):
 - Second sync additions and explanation:
 - Comparison with the bank app, including identical operations:
-- Pending operations after a few days, including any the dashboard could not verify:
+- Pending operations after a few days, including any still pending in the bank app but omitted from the dashboard after 89 days:
 - Errors or open questions:
