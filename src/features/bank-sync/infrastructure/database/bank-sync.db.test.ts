@@ -3,7 +3,9 @@ import { eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { bankSyncErrorCode } from '@/features/bank-sync/application/bank-sync-error-code'
 import type { BankClient } from '@/features/bank-sync/application/ports/bank-client'
+import { StorageError } from '@/features/bank-sync/application/ports/storage-error'
 import type { SyncStart } from '@/features/bank-sync/application/ports/sync.repository'
 import { syncBankAccount } from '@/features/bank-sync/application/sync-bank-account'
 import { deduplicateBooked, prepareBookedOperation } from '@/features/bank-sync/domain/deduplicate-booked.server'
@@ -178,7 +180,9 @@ it('rolls back a partial write and replaces pending rows on a successful retry',
 
   const failed = requireRun(await sync.start(start))
   const batch = makeBankBatch({ booked: [BOOKED_OPERATION], pending: [{ ...PENDING_OPERATION, amountCents: -1 }] })
-  await expect(sync.succeed({ run: failed, now: SYNC_DATE, batch })).rejects.toMatchObject({ code: 'DATABASE_ERROR' })
+  const write = sync.succeed({ run: failed, now: SYNC_DATE, batch })
+  await expect(write).rejects.toBeInstanceOf(StorageError)
+  await expect(write.catch(bankSyncErrorCode)).resolves.toBe('DATABASE_ERROR')
   await expect(db.select().from(transactions).where(eq(transactions.accountId, accountId))).resolves.toEqual(pending)
   await expect(db.select({ status: syncRuns.status }).from(syncRuns).where(eq(syncRuns.id, failed.id)))
     .resolves.toEqual([{ status: 'running' }])
