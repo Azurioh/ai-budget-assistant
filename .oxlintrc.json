@@ -1,0 +1,4 @@
+{
+  "ignorePatterns": [".output/**", "src/routeTree.gen.ts"],
+  "categories": { "correctness": "error", "suspicious": "error" }
+}
