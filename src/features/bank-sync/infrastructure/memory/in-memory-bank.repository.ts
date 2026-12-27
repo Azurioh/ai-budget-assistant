@@ -20,7 +20,7 @@ type MemoryRun = {
 
 type MemoryOperations = {
   readonly booked: ReadonlyMap<string, BookedOperation>
-  readonly pending: readonly (BankOperation & { readonly pendingUnverified?: boolean })[]
+  readonly pending: readonly BankOperation[]
 }
 
 const EXPIRY_CODES = new Set(['EXPIRED_SESSION', 'CLOSED_SESSION', 'REVOKED_SESSION'])
@@ -127,7 +127,7 @@ export class InMemoryBankRepository implements AuthorizationRepository, SyncRepo
   }
 
   /** @inheritdoc */
-  async succeed({ run, batch, pendingFrom, now }: Parameters<SyncRepository['succeed']>[0]) {
+  async succeed({ run, batch, now }: Parameters<SyncRepository['succeed']>[0]) {
     const account = this.findAccount(run.accountId)
     const record = this.runs.get(run.id)
     if (account?.connectionId !== run.connectionId || record?.status !== 'running') {
@@ -141,10 +141,7 @@ export class InMemoryBankRepository implements AuthorizationRepository, SyncRepo
         inserted++
       }
     }
-    const retained = pendingFrom === undefined ? [] : (this.operations.get(run.accountId)?.pending ?? [])
-      .filter((operation) => operation.effectiveDate < pendingFrom)
-      .map((operation) => ({ ...operation, pendingUnverified: true }))
-    this.operations.set(run.accountId, { booked, pending: [...retained, ...batch.pending] })
+    this.operations.set(run.accountId, { booked, pending: [...batch.pending] })
     this.accounts.set(account.identificationHash, { ...account, needsFullHistory: false, lastBookedSyncAt: now })
     this.runs.set(run.id, { ...record, status: 'succeeded' })
     return { inserted, alreadyKnown: batch.booked.length - inserted, pending: batch.pending.length }

@@ -13,7 +13,7 @@ const ACCOUNT: DashboardAccount = {
 }
 const TRANSACTION: DashboardTransaction = {
   id: 'f14588d2-8e06-4751-84e8-1de92848a5ba', accountId: ACCOUNT.id, status: 'pending', effectiveDate: SYNC_DATE,
-  pendingUnverified: false, label: HOSTILE_LABEL, counterparty: null, amountCents: 935, currency: 'EUR', direction: 'debit',
+  label: HOSTILE_LABEL, counterparty: null, amountCents: 935, currency: 'EUR', direction: 'debit',
 }
 
 it('escapes bank labels and shows pending status, signed amounts, coverage and card guesses', () => {
@@ -37,6 +37,7 @@ it('escapes bank labels and shows pending status, signed amounts, coverage and c
   expect(html).not.toContain('<script>')
   expect(html).toContain('−9.35 EUR')
   expect(html).toContain('>Pending<')
+  expect(html).toContain('<dt>Pending</dt><dd>1</dd>')
   expect(html).toContain('50% (1/2)')
   expect(html).toContain('1 by label (guess)')
   expect(html).toContain('Retry sync')
@@ -53,16 +54,31 @@ it('shows card evidence as unknown before the account has any operations', () =>
   expect(html).toContain('<dt>Card operations</dt><dd>Not known yet</dd>')
 })
 
-it('shows shared consent, inconclusive history and a hold outside the sync window', () => {
+it('shows shared consent and inconclusive history', () => {
   const account = { ...ACCOUNT, sharedConnection: true, historyStatus: 'inconclusive' as const }
   const html = renderToStaticMarkup(createElement(BankDashboardPage, {
     result: { ok: true, syncing: false, dashboard: {
-      accounts: [account], transactions: [{ ...TRANSACTION, pendingUnverified: true }], page: 1, pageCount: 1,
+      accounts: [account], transactions: [], page: 1, pageCount: 1,
     } },
     action: null, notice: null, isSyncing: false, query: { page: 1 },
     connect: vi.fn(), sync: vi.fn(), correct: vi.fn(), retryRead: vi.fn(), setQuery: vi.fn(),
   }))
   expect(html).toContain('Shares a bank connection with another account.')
   expect(html).toContain('Inconclusive. Reconnect this account to measure history depth.')
-  expect(html).toContain('Pending · Not verified by this sync')
+})
+
+it('tells the owner how to recover from the bank rejecting the PSU headers', () => {
+  const account: DashboardAccount = {
+    ...ACCOUNT,
+    lastRun: {
+      status: 'failed', startedAt: SYNC_DATE, finishedAt: SYNC_DATE, errorCode: 'PSU_HEADER_NOT_PROVIDED',
+      pages: null, received: null, inserted: null, alreadyKnown: null, repeatedInFetch: null, pending: null, unreadable: null,
+    },
+  }
+  const html = renderToStaticMarkup(createElement(BankDashboardPage, {
+    result: { ok: true, syncing: false, dashboard: { accounts: [account], transactions: [], page: 1, pageCount: 1 } },
+    action: null, notice: null, isSyncing: false, query: { page: 1 },
+    connect: vi.fn(), sync: vi.fn(), correct: vi.fn(), retryRead: vi.fn(), setQuery: vi.fn(),
+  }))
+  expect(html).toContain('Remove the BANK_PSU_IP setting and restart the app.')
 })

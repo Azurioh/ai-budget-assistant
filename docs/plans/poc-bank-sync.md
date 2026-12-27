@@ -19,7 +19,7 @@ All confirmed by the owner on 2026-12-27. D2 holds for the POC only: see "Before
 | D5 | Access requested for the maximum the bank allows (`maximum_consent_validity`), because the POC must observe it. |
 | D6 | PostgreSQL through a compose file, bound to `127.0.0.1:55450`, data in a named Docker volume outside the repository. |
 | D7 | `pnpm poc:wipe` asks for confirmation, closes the accesses at Enable Banking, then deletes the volume even if closing failed, and says so. |
-| D8 | Pending operations within the fetch window are replaced as a whole at each successful sync, never matched to booked ones. Pending operations before the lower bound remain marked as unverified. How long a replaced operation stayed pending is lost. |
+| D8 | Each successful sync replaces the whole pending list with the operations the bank returned, without matching them to booked ones. How long an operation stayed pending is lost. |
 | D9 | Two buttons, personal and professional. The mark comes from the account's `usage`, else from the button. The owner can correct it, and later syncs keep the correction. |
 | D10 | No PSU header is sent by default. Setting `BANK_PSU_IP` turns on `Psu-Ip-Address` (that value) and `Psu-User-Agent` (the browser's). |
 
@@ -78,7 +78,7 @@ Domain and application import no framework, database or bank SDK. Server-only fi
 - `auth_attempts`: `state_hash` (unique), `requested_kind`, `created_at`, `expires_at`, `consumed_at`.
 - `connections`: `session_id`, `requested_kind`, `valid_until`, `status` (`active`, `expired`, `closed`), `created_at`.
 - `accounts`: `identification_hash` (unique), `connection_id`, `uid`, `kind` (`personal`, `professional`), `kind_set_by_owner`, `iban_last4`, `currency`, `product`, `cash_account_type`, `last_booked_sync_at`, `needs_full_history`.
-- `transactions`: `account_id`, `source` (`bank` for the POC), `status` (`booked`, `pending`), `pending_unverified`, `dedup_key`, `entry_reference`, `amount_cents` (positive integer), `currency`, `direction` (`credit`, `debit`), `booking_date`, `transaction_date`, `value_date`, `effective_date`, `label`, `counterparty`, `bank_code`, `first_seen_at`. Unique on (`account_id`, `dedup_key`) for booked rows.
+- `transactions`: `account_id`, `source` (`bank` for the POC), `status` (`booked`, `pending`), `dedup_key`, `entry_reference`, `amount_cents` (positive integer), `currency`, `direction` (`credit`, `debit`), `booking_date`, `transaction_date`, `value_date`, `effective_date`, `label`, `counterparty`, `bank_code`, `first_seen_at`. Unique on (`account_id`, `dedup_key`) for booked rows.
 - `sync_runs`: `account_id`, `status` (`running`, `succeeded`, `failed`, `interrupted`), `strategy`, `started_at`, `finished_at`, `pages`, `received`, `inserted`, `already_known`, `repeated_in_fetch`, `pending`, `ignored_by_status`, `unreadable`, `error_code`. At most one `running` per account, enforced by a partial unique index.
 
 ### Connection and callback
@@ -106,7 +106,7 @@ Domain and application import no framework, database or bank SDK. Server-only fi
 - IBANs matching their national format and checksum are replaced by `[IBAN …1234]` in labels, counterparties, bank references and operation codes before storage or display. Whitespace is allowed throughout a candidate.
 - A booked identity includes the effective date, amount, currency, direction, and normalized original reference, label and counterparty. The original text is normalized and hashed in memory before masking. Only the final 64-character SHA-256 key, which includes the rank within that identity, is stored with the masked transaction text. Distinct purchases sharing a reference get separate keys. Identical operations in one fetch each keep a rank, including operations with a reference. The same operations in a later fetch add nothing. Extra identical occurrences with a reference are counted in `repeated_in_fetch`.
 - Known limits: if the bank rewrites a label or counterparty, or starts giving a reference it did not give before, an operation can appear twice. The page shows the share of operations with a reference.
-- Pending rows in the fetch window are deleted and replaced in the same database transaction. Pending rows older than the bounded window stay marked as unverified. A pending operation in the window that gets booked disappears from pending and enters as booked, once.
+- The whole pending list is replaced in the same database transaction. A pending operation omitted by the bank, including one older than the 89-day limit that falls outside the fetch, is no longer shown. When the bank returns it as booked only, it appears once as booked.
 
 ### Logs
 
@@ -232,7 +232,7 @@ Run them after row 4. Workers never run them. The exact fish commands with real 
 5. Connect the personal account, wait for the end of the sync, then connect the professional one. Full history is typically available for about an hour. Retry a failure promptly. If the first full fetch misses the window, record history depth as inconclusive and authorize again.
 6. If the page shows that the accounts share a bank connection, record the simultaneous-access result as inconclusive. Otherwise, check that the personal account still syncs after the second authorization.
 7. Sync again: each account must show 0 added, apart from operations that are really new. Compare about ten operations with the bank's app, including two identical ones if there are any.
-8. Sync again a few days later and check that operations that were pending and have since booked appear once. Check any unverified older pending operations in the bank app.
+8. Sync again a few days later and check that operations that were pending and have since booked appear once. Check the bank app for operations still pending beyond the 89-day fetch limit that the dashboard no longer shows.
 9. Fill in the ignored copy of the observation template, and note the cost.
 10. When finished, run `pnpm poc:wipe`, which deletes all POC transactions for good, then remove the Serve rule. Backups of the machine may still contain an older copy of the Docker data.
 

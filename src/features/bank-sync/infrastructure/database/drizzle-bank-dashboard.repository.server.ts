@@ -104,7 +104,6 @@ export class DrizzleBankDashboardRepository implements BankDashboardRepository {
         id: transactions.id,
         accountId: transactions.accountId,
         status: transactions.status,
-        pendingUnverified: transactions.pendingUnverified,
         effectiveDate: transactions.effectiveDate,
         label: transactions.label,
         counterparty: transactions.counterparty,

@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import type { BankClient } from '@/features/bank-sync/application/ports/bank-client'
 import type { SyncStart } from '@/features/bank-sync/application/ports/sync.repository'
 import { syncBankAccount } from '@/features/bank-sync/application/sync-bank-account'
 import { deduplicateBooked, prepareBookedOperation } from '@/features/bank-sync/domain/deduplicate-booked.server'
@@ -139,23 +140,29 @@ it('stores healthy rows from a batch with NUL text and out-of-range dates', asyn
     .resolves.toEqual([{ unreadable: 2 }])
 })
 
-it('preserves pending rows outside a successful fetch and marks them unverified', async () => {
+it('replaces repeated old holds and keeps dashboard pending counts equal to the latest response', async () => {
   const { accountId } = await createAccount()
-  const start = { accountId, now: SYNC_DATE, staleBefore: STALE_BEFORE }
-  const early = { ...PENDING_OPERATION, effectiveDate: new Date('2025-11-01'), label: 'Older hold' }
-  const later = { ...PENDING_OPERATION, effectiveDate: new Date('2026-03-01'), label: 'Covered hold' }
-  await sync.succeed({
-    run: requireRun(await sync.start(start)), now: SYNC_DATE,
-    batch: makeBankBatch({ booked: [], pending: [early, later] }),
-  })
-  const run = requireRun(await sync.start(start))
-  expect(run.oldestPendingDate).toEqual(early.effectiveDate)
-  await sync.succeed({ run, now: SYNC_DATE, batch: BOOKED, pendingFrom: new Date('2025-12-16') })
-  const dashboard = await new DrizzleBankDashboardRepository(db).read({
-    query: { account: accountId, page: 1 }, now: SYNC_DATE, staleBefore: STALE_BEFORE,
-  })
-  expect(dashboard.transactions.filter((transaction) => transaction.status === 'pending'))
-    .toMatchObject([{ label: 'Older hold', pendingUnverified: true }])
+  const oldHold = { ...PENDING_OPERATION, effectiveDate: new Date('2025-11-01'), label: 'Older hold' }
+  const responses = [[oldHold], [oldHold], [oldHold], [oldHold, oldHold], []]
+  const bank: BankClient = {
+    listInstitutions: vi.fn(), startAuthorization: vi.fn(), exchangeCode: vi.fn(),
+    fetchTransactions: vi.fn<BankClient['fetchTransactions']>(),
+  }
+  const clock = { now: vi.fn(() => SYNC_DATE), monotonicMs: () => 0 }
+  const dashboardRepository = new DrizzleBankDashboardRepository(db)
+  for (const [index, pending] of responses.entries()) {
+    const now = new Date(SYNC_DATE.getTime() + index * 1000)
+    clock.now.mockReturnValue(now)
+    vi.mocked(bank.fetchTransactions).mockResolvedValueOnce(makeBankBatch({ booked: [BOOKED_OPERATION], pending }))
+    await expect(syncBankAccount({ accountId, bank, repository: sync, clock }))
+      .resolves.toMatchObject({ ok: true, counts: { pending: pending.length } })
+    const dashboard = await dashboardRepository.read({ query: { account: accountId, page: 1 }, now, staleBefore: STALE_BEFORE })
+    expect(dashboard.accounts.find((account) => account.id === accountId)).toMatchObject({
+      observations: { pending: pending.length }, lastRun: { pending: pending.length },
+    })
+    expect(dashboard.transactions.filter((transaction) => transaction.status === 'pending').map(({ label }) => label))
+      .toEqual(pending.map(({ label }) => label))
+  }
 })
 
 it('rolls back a partial write and replaces pending rows on a successful retry', async () => {

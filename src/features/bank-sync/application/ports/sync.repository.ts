@@ -35,7 +35,7 @@ export interface SyncRepository {
   start(params: { accountId: string; connectionId?: string; now: Date; staleBefore: Date }): Promise<SyncStart>
   /** @param params The run, complete batch, inclusive fetch lower bound if set, and completion time.
    * @returns The counts, or null if the run no longer owns the account. */
-  succeed(params: { run: SyncRun; batch: BankOperationBatch; pendingFrom?: Date; now: Date }): Promise<SyncCounts | null>
+  succeed(params: { run: SyncRun; batch: BankOperationBatch; now: Date }): Promise<SyncCounts | null>
   /** @param params A run with its safe failure code and completion time. */
   fail(params: { run: SyncRun; code: SyncErrorCode; now: Date }): Promise<void>
 }

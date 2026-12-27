@@ -62,7 +62,6 @@ export interface DashboardTransaction {
   readonly id: string
   readonly accountId: string
   readonly status: 'booked' | 'pending'
-  readonly pendingUnverified: boolean
   readonly effectiveDate: Date
   readonly label: string | null
   readonly counterparty: string | null

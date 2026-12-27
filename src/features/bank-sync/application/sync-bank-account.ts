@@ -2,7 +2,7 @@ import { bankSyncErrorCode } from '@/features/bank-sync/application/bank-sync-er
 import type { BankClient } from '@/features/bank-sync/application/ports/bank-client'
 import type { SyncCounts, SyncErrorCode, SyncRepository, SyncRun } from '@/features/bank-sync/application/ports/sync.repository'
 import type { DateProvider } from '@/shared/providers/date.provider'
-import { dateFromEpoch, dateFromIso } from '@/shared/providers/real-date.provider'
+import { dateFromEpoch } from '@/shared/providers/real-date.provider'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 /** Maximum age of a running sync before another attempt can interrupt it. */
@@ -52,14 +52,13 @@ export async function syncBankAccount(params: {
       return { ok: false, code: 'RECONNECT_REQUIRED' }
     }
 
-    const from = dateFrom({ run, now })
     const batch = await bank.fetchTransactions({
       accountId: run.uid,
       strategy: run.strategy,
-      dateFrom: from,
+      dateFrom: dateFrom({ run, now }),
       userAgent: params.userAgent,
     })
-    const counts = await repository.succeed({ run, batch, pendingFrom: from === undefined ? undefined : dateFromIso(from), now: clock.now() })
+    const counts = await repository.succeed({ run, batch, now: clock.now() })
     if (counts === null) {
       return { ok: false, code: 'SYNC_INTERRUPTED' }
     }

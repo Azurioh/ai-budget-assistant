@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, lt } from 'drizzle-orm'
+import { and, asc, desc, eq, lt } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type { SyncRepository } from '@/features/bank-sync/application/ports/sync.repository'
 import { StorageError } from '@/features/bank-sync/application/ports/storage-error'
@@ -70,7 +70,7 @@ export class DrizzleSyncRepository implements SyncRepository {
   }
 
   /** @inheritdoc */
-  succeed({ run, batch, pendingFrom, now }: Parameters<SyncRepository['succeed']>[0]) {
+  succeed({ run, batch, now }: Parameters<SyncRepository['succeed']>[0]) {
     return databaseOperation(() => this.db.transaction(async (tx) => {
       const [account] = await tx.select({ id: accounts.id }).from(accounts)
         .where(and(eq(accounts.id, run.accountId), eq(accounts.connectionId, run.connectionId))).for('update')
@@ -83,13 +83,7 @@ export class DrizzleSyncRepository implements SyncRepository {
         return null
       }
 
-      const pending = and(eq(transactions.accountId, run.accountId), eq(transactions.status, 'pending'))
-      if (pendingFrom !== undefined) {
-        await tx.update(transactions).set({ pendingUnverified: true })
-          .where(and(pending, lt(transactions.effectiveDate, pendingFrom)))
-      }
-      await tx.delete(transactions).where(and(pending,
-        pendingFrom === undefined ? undefined : gte(transactions.effectiveDate, pendingFrom)))
+      await tx.delete(transactions).where(and(eq(transactions.accountId, run.accountId), eq(transactions.status, 'pending')))
       let inserted = 0
       for (let offset = 0; offset < batch.booked.length; offset += INSERT_BATCH_SIZE) {
         const bookedRows = batch.booked.slice(offset, offset + INSERT_BATCH_SIZE)

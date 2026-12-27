@@ -66,7 +66,7 @@ it('preserves pending rows on failure and replaces them when the operation books
   })
 })
 
-it('widens date-filtered fetches for holds and retains unverifiable holds beyond 89 days', async () => {
+it('widens date-filtered fetches for holds up to 89 days and drops omitted holds', async () => {
   const fixture = await setup()
   const holds = [
     { ...PENDING_OPERATION, label: 'Within window', effectiveDate: new Date('2026-02-08') },
@@ -81,15 +81,22 @@ it('widens date-filtered fetches for holds and retains unverifiable holds beyond
   await expect(syncBankAccount(fixture)).resolves.toMatchObject({ ok: true, counts: { pending: 2 } })
   await expect(syncBankAccount(fixture)).resolves.toMatchObject({ ok: true, counts: { pending: 1 } })
   expect(fixture.bank.fetchTransactions).toHaveBeenLastCalledWith(expect.objectContaining({ dateFrom: '2025-12-16' }))
-  expect(fixture.repository.operations.get(fixture.accountId)?.pending).toEqual([
-    expect.objectContaining({ label: 'Beyond window', pendingUnverified: true }),
-    expect.objectContaining({ label: 'Within window' }),
-  ])
+  expect(fixture.repository.operations.get(fixture.accountId)?.pending).toEqual([holds[0]])
   pending = []
   await expect(syncBankAccount(fixture)).resolves.toMatchObject({ ok: true, counts: { pending: 0 } })
-  expect(fixture.repository.operations.get(fixture.accountId)?.pending).toEqual([
-    expect.objectContaining({ label: 'Beyond window', pendingUnverified: true }),
-  ])
+  expect(fixture.bank.fetchTransactions).toHaveBeenLastCalledWith(expect.objectContaining({ dateFrom: '2026-02-08' }))
+  expect(fixture.repository.operations.get(fixture.accountId)?.pending).toEqual([])
+})
+
+it('replaces repeated old holds and preserves identical holds within a single response', async () => {
+  const fixture = await setup()
+  const oldHold = { ...PENDING_OPERATION, effectiveDate: new Date('2025-11-01') }
+  const responses = [[oldHold], [oldHold], [oldHold], [oldHold, oldHold], []]
+  for (const pending of responses) {
+    fixture.bank.fetchTransactions.mockResolvedValueOnce(makeBankBatch({ booked: [], pending }))
+    await expect(syncBankAccount(fixture)).resolves.toMatchObject({ ok: true, counts: { pending: pending.length } })
+    expect(fixture.repository.operations.get(fixture.accountId)?.pending).toEqual(pending)
+  }
 })
 
 it('retries the first fetch with longest after a failure, then requests reconnect for a long gap', async () => {

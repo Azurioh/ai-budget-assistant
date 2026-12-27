@@ -61,7 +61,6 @@ CREATE TABLE "transactions" (
 	"account_id" uuid NOT NULL,
 	"source" "transaction_source" NOT NULL,
 	"status" "transaction_status" NOT NULL,
-	"pending_unverified" boolean DEFAULT false NOT NULL,
 	"dedup_key" varchar(64),
 	"entry_reference" text,
 	"amount_cents" bigint NOT NULL,

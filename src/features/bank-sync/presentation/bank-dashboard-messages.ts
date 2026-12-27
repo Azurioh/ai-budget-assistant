@@ -7,6 +7,7 @@ const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   DATABASE_ERROR: 'The local database could not be reached. Check that it is running and try again.',
   EXPIRED_SESSION: 'Bank access has expired. Reconnect the account to sync again.',
   NETWORK_ERROR: 'Could not reach the bank. Try again.',
+  PSU_HEADER_NOT_PROVIDED: 'Remove the BANK_PSU_IP setting and restart the app.',
   RECONNECT_REQUIRED: 'The account needs fresh consent. Reconnect it to sync again.',
   REQUEST_TIMEOUT: 'The request took too long. Try again.',
   REVOKED_SESSION: 'Bank access was revoked. Reconnect the account to sync again.',
