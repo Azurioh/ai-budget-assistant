@@ -33,7 +33,7 @@ regex = '''(?i)(?:/(?:Users|home)/|[a-z]:\\Users\\)[a-z0-9_.-]+'''
 [[rules]]
 id = "poc-email"
 description = "Email address or Tailscale login"
-regex = '''(?i)\b[a-z0-9_+%-]+(?:\.[a-z0-9_+%-]+)*@[a-z0-9-]+(?:\.[a-z0-9-]+)+\b'''
+regex = '''(?i)\b[a-z0-9_+%-]+(?:\.[a-z0-9_+%-]+)*@(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]*\b'''
 
 [[rules]]
 id = "poc-iban"
