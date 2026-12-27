@@ -2,20 +2,26 @@ import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
-import { afterAll, beforeAll, expect, it } from 'vitest'
+import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import type { SyncStart } from '@/features/bank-sync/application/ports/sync.repository'
+import { syncBankAccount } from '@/features/bank-sync/application/sync-bank-account'
 import { deduplicateBooked, prepareBookedOperation } from '@/features/bank-sync/domain/deduplicate-booked.server'
 import { accounts, authAttempts, syncRuns, transactions } from '@/features/bank-sync/infrastructure/database/bank-sync-schema.server'
 import { DrizzleAuthorizationRepository } from '@/features/bank-sync/infrastructure/database/drizzle-authorization.repository.server'
 import { DrizzleBankDashboardRepository } from '@/features/bank-sync/infrastructure/database/drizzle-bank-dashboard.repository.server'
 import { DrizzleSyncRepository } from '@/features/bank-sync/infrastructure/database/drizzle-sync.repository.server'
 import { toOperationRow } from '@/features/bank-sync/infrastructure/database/operation-row.mapper.server'
+import { EnableBankingClient } from '@/features/bank-sync/infrastructure/enable-banking/enable-banking-client.server'
 import { authorizationStateProvider } from '@/features/bank-sync/infrastructure/di/authorization-state.server'
 import {
   BOOKED_OPERATION, FICTIONAL_ACCOUNT, FICTIONAL_SESSION, makeBankBatch, PENDING_OPERATION, SYNC_DATE,
 } from '@/features/bank-sync/infrastructure/memory/bank-fixtures'
 import { requireTestDatabaseUrl } from '@/shared/config/test-database-config'
 import { createPostgresPool } from '@/shared/database/postgres-pool.server'
+
+vi.mock('@/features/bank-sync/infrastructure/enable-banking/bank-token.server', () => ({
+  signBankToken: vi.fn().mockResolvedValue('fictional-signature'),
+}))
 
 const dbPool = createPostgresPool(requireTestDatabaseUrl())
 const db = drizzle({ client: dbPool })
@@ -98,6 +104,58 @@ it('stores ranked keys from the real generator and treats reordered and overlapp
       .resolves.toMatchObject({ inserted, alreadyKnown })
   }
   await expect(db.select().from(transactions).where(eq(transactions.accountId, accountId))).resolves.toHaveLength(4)
+})
+
+it('stores healthy rows from a batch with NUL text and out-of-range dates', async () => {
+  const { accountId } = await createAccount()
+  const healthy = {
+    status: 'BOOK',
+    transaction_amount: { amount: '12.30', currency: 'EUR' },
+    credit_debit_indicator: 'CRDT',
+    booking_date: '2026-03-15',
+    remittance_information: ['Healthy fictional operation'],
+  }
+  const clock = { now: () => SYNC_DATE, monotonicMs: () => 0 }
+  const bank = new EnableBankingClient({
+    config: {
+      applicationId: 'fictional-app', keyPath: 'unused', bankName: 'Fictional bank',
+      redirectUrl: 'https://app.example.test/api/bank/callback',
+    },
+    clock,
+    request: vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({
+      transactions: [
+        healthy,
+        { ...healthy, remittance_information: ['Invalid\0label'] },
+        { ...healthy, booking_date: '0000-01-01' },
+      ],
+      continuation_key: null,
+    })),
+  })
+  await expect(syncBankAccount({ accountId, bank, repository: sync, clock }))
+    .resolves.toMatchObject({ ok: true, counts: { inserted: 1 } })
+  await expect(db.select({ label: transactions.label }).from(transactions).where(eq(transactions.accountId, accountId)))
+    .resolves.toEqual([{ label: healthy.remittance_information[0] }])
+  await expect(db.select({ unreadable: syncRuns.unreadable }).from(syncRuns).where(eq(syncRuns.accountId, accountId)))
+    .resolves.toEqual([{ unreadable: 2 }])
+})
+
+it('preserves pending rows outside a successful fetch and marks them unverified', async () => {
+  const { accountId } = await createAccount()
+  const start = { accountId, now: SYNC_DATE, staleBefore: STALE_BEFORE }
+  const early = { ...PENDING_OPERATION, effectiveDate: new Date('2025-11-01'), label: 'Older hold' }
+  const later = { ...PENDING_OPERATION, effectiveDate: new Date('2026-03-01'), label: 'Covered hold' }
+  await sync.succeed({
+    run: requireRun(await sync.start(start)), now: SYNC_DATE,
+    batch: makeBankBatch({ booked: [], pending: [early, later] }),
+  })
+  const run = requireRun(await sync.start(start))
+  expect(run.oldestPendingDate).toEqual(early.effectiveDate)
+  await sync.succeed({ run, now: SYNC_DATE, batch: BOOKED, pendingFrom: new Date('2025-12-16') })
+  const dashboard = await new DrizzleBankDashboardRepository(db).read({
+    query: { account: accountId, page: 1 }, now: SYNC_DATE, staleBefore: STALE_BEFORE,
+  })
+  expect(dashboard.transactions.filter((transaction) => transaction.status === 'pending'))
+    .toMatchObject([{ label: 'Older hold', pendingUnverified: true }])
 })
 
 it('rolls back a partial write and replaces pending rows on a successful retry', async () => {
@@ -195,4 +253,39 @@ it('projects account observations and filters a stable, newest-first 50-row page
   const pageTwo = await repository.read({ query: { account: accountId, page: 2 }, now: SYNC_DATE, staleBefore: STALE_BEFORE })
   expect(pageTwo.transactions).toHaveLength(1)
   expect(pageTwo.transactions[0]?.effectiveDate).toEqual(new Date('2026-01-01'))
+})
+
+it('projects shared consent safely and marks only prompt full fetches as timely', async () => {
+  const repository = new DrizzleBankDashboardRepository(db)
+  const { accountId, access, session } = await createAccount()
+  const nextId = randomUUID()
+  const reauthorizedAt = new Date('2026-03-15T12:05:00Z')
+  const late = new Date('2026-03-15T13:06:00Z')
+  await sync.succeed({
+    run: requireRun(await sync.start({ accountId, now: SYNC_DATE, staleBefore: STALE_BEFORE })), now: SYNC_DATE, batch: BOOKED,
+  })
+  const connected = await authorization.saveAuthorization({
+    session: { ...session, accounts: [access, { ...access, identificationHash: nextId }] },
+    requestedKind: 'professional', now: reauthorizedAt,
+  })
+  const secondId = connected.find((candidate) => candidate.accountId !== accountId)?.accountId ?? ''
+  const read = async (now: Date) => repository.read({ query: { page: 1 }, now, staleBefore: STALE_BEFORE })
+  const reauthorized = await read(reauthorizedAt)
+  expect(reauthorized.accounts).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: accountId, sharedConnection: true, historyStatus: 'awaiting' }),
+    expect.objectContaining({ id: secondId, sharedConnection: true, historyStatus: 'awaiting' }),
+  ]))
+  expect(JSON.stringify(reauthorized)).not.toContain(session.sessionId)
+  for (const id of [accountId, secondId]) {
+    const finishedAt = id === accountId ? late : reauthorizedAt
+    await sync.succeed({
+      run: requireRun(await sync.start({ accountId: id, now: reauthorizedAt, staleBefore: STALE_BEFORE })),
+      now: finishedAt, batch: BOOKED,
+    })
+  }
+  const completed = await read(late)
+  expect(completed.accounts).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: accountId, sharedConnection: true, historyStatus: 'inconclusive' }),
+    expect.objectContaining({ id: secondId, sharedConnection: true, historyStatus: 'timely' }),
+  ]))
 })

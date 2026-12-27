@@ -5,7 +5,7 @@ Copy this empty template to `.pipeline-reports/observations.md` before filling i
 ## Access and cost
 
 - Observation dates:
-- Both account accesses open at once:
+- Both account accesses open at once (inconclusive if the dashboard shows a shared bank connection):
 - Personal account still syncs after connecting the professional account:
 - Cost and how it was measured:
 
@@ -18,7 +18,7 @@ Repeat this section for each account.
 - Access expiry:
 - Oldest booked date:
 - Newest booked date:
-- History depth in days:
+- History depth in days (inconclusive if the first full fetch did not succeed within about one hour of authorization. Authorize again.):
 - Number booked:
 - Number pending:
 - Ignored statuses and counts:
@@ -31,5 +31,5 @@ Repeat this section for each account.
 - Card operation count by label (guess):
 - Second sync additions and explanation:
 - Comparison with the bank app, including identical operations:
-- Pending operations after a few days:
+- Pending operations after a few days, including any the dashboard could not verify:
 - Errors or open questions:

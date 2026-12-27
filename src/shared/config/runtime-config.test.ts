@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 const SERVER_ENTRY = '.output/server/index.mjs'
@@ -20,6 +21,11 @@ const BANK_VARIABLES = [
   'BANK_ASPSP_NAME',
   'DATABASE_URL',
 ] as const
+
+it('defines a local migration command using the checked-in Drizzle configuration', () => {
+  const { scripts } = JSON.parse(readFileSync('package.json', 'utf8'))
+  expect(scripts['db:migrate']).toBe('node --env-file=.env node_modules/drizzle-kit/bin.cjs migrate')
+})
 
 describe('production startup configuration', () => {
   it.each(BANK_VARIABLES)('requires %s at startup', (variable) => {
@@ -43,6 +49,14 @@ describe('production startup configuration', () => {
     ['ENABLE_BANKING_PRIVATE_KEY_PATH', 'invented-relative-path'],
     ['ENABLE_BANKING_REDIRECT_URL', 'invented-invalid-url'],
     ['DATABASE_URL', 'invented-invalid-database-url'],
+    ['DATABASE_URL', 'postgresql://'],
+    ['DATABASE_URL', 'postgresql://db.example.test/fictional'],
+    ['DATABASE_URL', 'postgresql://127.0.0.1/'],
+    ['DATABASE_URL', 'postgresql://127.0.0.1/fictional?host=db.example.test'],
+    ['ENABLE_BANKING_REDIRECT_URL', 'https://app.example.test/wrong'],
+    ['ENABLE_BANKING_REDIRECT_URL', 'https://app.example.test/api/bank/callback?test=1'],
+    ['ENABLE_BANKING_REDIRECT_URL', 'https://app.example.test/api/bank/callback#test'],
+    ['ENABLE_BANKING_REDIRECT_URL', 'https://app.example.test/api/bank/callback?'],
     ['BANK_PSU_IP', 'invented-invalid-ip'],
   ])('refuses invalid %s without printing its value', (variable, value) => {
     const child = spawnSync(process.execPath, [SERVER_ENTRY], {

@@ -183,6 +183,24 @@ describe('Enable Banking transactions', () => {
     }
   })
 
+  it('counts NUL text and dates outside the supported ISO range as unreadable without losing a healthy operation', async () => {
+    const { request, client } = setup()
+    const invalid = [
+      { remittance_information: ['bad\0label'] },
+      { remittance_information: [], note: 'bad\0note' },
+      { entry_reference: 'bad\0reference' },
+      { debtor: { name: 'bad\0name' } },
+      { bank_transaction_code: { code: 'bad\0code' } },
+      { booking_date: '0000-01-01' },
+      { transaction_date: '10000-01-01' },
+      { value_date: '2026-02-29' },
+    ]
+    request.mockResolvedValueOnce(page([FIXTURE, ...invalid.map((fields) => ({ ...FIXTURE, ...fields }))], null))
+    const result = await client.fetchTransactions(QUERY)
+    expect(result.unreadable).toBe(invalid.length)
+    expect(result.booked).toHaveLength(1)
+  })
+
   it('discards the fetch on a failing third page and exposes only safe error fields', async () => {
     const { client, request } = setup()
     request.mockResolvedValueOnce(page([FIXTURE], 'first')).mockResolvedValueOnce(page([], 'second'))

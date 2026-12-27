@@ -25,6 +25,12 @@ export function BankAccountObservations({ account }: { account: DashboardAccount
   const cardByCode = observations?.cardByCode ?? 0
   const cardByLabel = observations?.cardByLabel ?? 0
   const cards = cardByCode + cardByLabel
+  let historyDepth = observations?.historyDays == null ? 'Not known yet' : `${observations.historyDays} days`
+  if (account.historyStatus === 'awaiting') {
+    historyDepth = 'Inconclusive until the first full sync succeeds. Retry a failed first sync promptly.'
+  } else if (account.historyStatus === 'inconclusive') {
+    historyDepth = 'Inconclusive. Reconnect this account to measure history depth.'
+  }
   let cardStatus = 'Not known yet'
   if (total) {
     cardStatus = cards
@@ -37,7 +43,7 @@ export function BankAccountObservations({ account }: { account: DashboardAccount
       <dl className="facts">
         <div><dt>Oldest booked date</dt><dd>{bankDate(observations?.oldestBookedDate)}</dd></div>
         <div><dt>Newest booked date</dt><dd>{bankDate(observations?.newestBookedDate)}</dd></div>
-        <div><dt>History depth</dt><dd>{observations?.historyDays == null ? 'Not known yet' : `${observations.historyDays} days`}</dd></div>
+        <div><dt>History depth</dt><dd>{historyDepth}</dd></div>
         <div><dt>Booked</dt><dd>{booked}</dd></div>
         <div><dt>Pending</dt><dd>{pending}</dd></div>
         <div>

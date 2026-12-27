@@ -2,7 +2,7 @@ import { bankSyncErrorCode } from '@/features/bank-sync/application/bank-sync-er
 import type { BankClient } from '@/features/bank-sync/application/ports/bank-client'
 import type { SyncCounts, SyncErrorCode, SyncRepository, SyncRun } from '@/features/bank-sync/application/ports/sync.repository'
 import type { DateProvider } from '@/shared/providers/date.provider'
-import { dateFromEpoch } from '@/shared/providers/real-date.provider'
+import { dateFromEpoch, dateFromIso } from '@/shared/providers/real-date.provider'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 /** Maximum age of a running sync before another attempt can interrupt it. */
@@ -16,7 +16,8 @@ function dateFrom(params: { run: SyncRun; now: Date }): string | undefined {
   }
   const earliest = params.now.getTime() - DEFAULT_HISTORY_MS
   const overlap = (params.run.latestBookedDate?.getTime() ?? 0) - OVERLAP_MS
-  return dateFromEpoch(Math.max(earliest, overlap)).toISOString().split('T')[0]
+  const oldestPending = params.run.oldestPendingDate?.getTime() ?? overlap
+  return dateFromEpoch(Math.max(earliest, Math.min(overlap, oldestPending))).toISOString().slice(0, 10)
 }
 
 /** Fetches every page and writes a single account's complete operation batch.
@@ -51,13 +52,14 @@ export async function syncBankAccount(params: {
       return { ok: false, code: 'RECONNECT_REQUIRED' }
     }
 
+    const from = dateFrom({ run, now })
     const batch = await bank.fetchTransactions({
       accountId: run.uid,
       strategy: run.strategy,
-      dateFrom: dateFrom({ run, now }),
+      dateFrom: from,
       userAgent: params.userAgent,
     })
-    const counts = await repository.succeed({ run, batch, now: clock.now() })
+    const counts = await repository.succeed({ run, batch, pendingFrom: from === undefined ? undefined : dateFromIso(from), now: clock.now() })
     if (counts === null) {
       return { ok: false, code: 'SYNC_INTERRUPTED' }
     }

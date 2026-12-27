@@ -71,6 +71,7 @@ export function BankAccountCard(props: {
       <div>
         <h3>{bankAccountName(account)}</h3>
         <p>Access expires {bankDate(account.validUntil)}.</p>
+        {account.sharedConnection && <p>Shares a bank connection with another account.</p>}
       </div>
       <form className="kind-form" onSubmit={saveKind}>
         <label>

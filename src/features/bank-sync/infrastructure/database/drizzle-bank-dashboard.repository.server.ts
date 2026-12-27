@@ -5,6 +5,7 @@ import { accounts, connections, syncRuns, transactions } from '@/features/bank-s
 import { databaseOperation } from '@/features/bank-sync/infrastructure/database/database-operation.server'
 
 const FIRST_PAGE = 1
+const FULL_HISTORY_WINDOW_MS = 60 * 60 * 1000
 // ISO 20022 card families, with optional domain and subfamily.
 const CARD_CODE_PATTERN = '^(PMNT[/ :.-])?(CCRD|MCRD)([/ :.-]|$)'
 const CARD_LABEL_PATTERN = '(^|[^[:alnum:]])(CB|CARTE|CARD)([^[:alnum:]]|$)'
@@ -32,6 +33,9 @@ export class DrizzleBankDashboardRepository implements BankDashboardRepository {
         product: accounts.product,
         validUntil: connections.validUntil,
         connectionStatus: connections.status,
+        authorizedAt: connections.createdAt,
+        needsFullHistory: accounts.needsFullHistory,
+        sharedConnection: sql<boolean>`count(*) over (partition by ${accounts.connectionId}) > 1`,
       }).from(accounts).innerJoin(connections, eq(connections.id, accounts.connectionId))
         .orderBy(accounts.kind, accounts.ibanLast4, accounts.id)
 
@@ -54,6 +58,13 @@ export class DrizzleBankDashboardRepository implements BankDashboardRepository {
         accountId: syncRuns.accountId,
         ignoredByStatus: syncRuns.ignoredByStatus,
       }).from(syncRuns).where(eq(syncRuns.status, 'succeeded'))
+        .orderBy(syncRuns.accountId, desc(syncRuns.startedAt), desc(syncRuns.id))
+
+      const latestFullRuns = await tx.selectDistinctOn([syncRuns.accountId], {
+        accountId: syncRuns.accountId,
+        startedAt: syncRuns.startedAt,
+        finishedAt: syncRuns.finishedAt,
+      }).from(syncRuns).where(sql`${syncRuns.status} = 'succeeded' and ${syncRuns.strategy} = 'longest'`)
         .orderBy(syncRuns.accountId, desc(syncRuns.startedAt), desc(syncRuns.id))
 
       const totals = await tx.select({
@@ -93,6 +104,7 @@ export class DrizzleBankDashboardRepository implements BankDashboardRepository {
         id: transactions.id,
         accountId: transactions.accountId,
         status: transactions.status,
+        pendingUnverified: transactions.pendingUnverified,
         effectiveDate: transactions.effectiveDate,
         label: transactions.label,
         counterparty: transactions.counterparty,
@@ -105,13 +117,21 @@ export class DrizzleBankDashboardRepository implements BankDashboardRepository {
 
       const runsByAccount = new Map(latestRuns.map(({ accountId, ...run }) => [accountId, run]))
       const ignoredByAccount = new Map(latestCompleted.map(({ accountId, ignoredByStatus }) => [accountId, ignoredByStatus]))
+      const fullRunsByAccount = new Map(latestFullRuns.map((run) => [run.accountId, run]))
       return {
-        accounts: accountRows.map(({ connectionStatus, ...account }) => {
+        accounts: accountRows.map(({ connectionStatus, authorizedAt, needsFullHistory, ...account }) => {
           const run = runsByAccount.get(account.id) ?? null
           const stale = run?.status === 'running' && run.startedAt < staleBefore
+          const fullRun = fullRunsByAccount.get(account.id)
+          const deadline = authorizedAt.getTime() + FULL_HISTORY_WINDOW_MS
+          const timely = !needsFullHistory && fullRun?.finishedAt != null && fullRun.startedAt >= authorizedAt
+            && fullRun.finishedAt.getTime() <= deadline
+          const accessActive = connectionStatus === 'active' && account.validUntil > now
+          const awaiting = needsFullHistory && accessActive && now.getTime() < deadline
           return {
             ...account,
-            accessActive: connectionStatus === 'active' && account.validUntil > now,
+            accessActive,
+            historyStatus: timely ? 'timely' as const : awaiting ? 'awaiting' as const : 'inconclusive' as const,
             lastRun: stale ? { ...run, status: 'interrupted' as const } : run,
             ignoredByStatus: ignoredByAccount.get(account.id) ?? null,
             observations: observationsByAccount.get(account.id) ?? null,

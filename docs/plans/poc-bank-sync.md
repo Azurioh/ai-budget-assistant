@@ -19,7 +19,7 @@ All confirmed by the owner on 2026-12-27. D2 holds for the POC only: see "Before
 | D5 | Access requested for the maximum the bank allows (`maximum_consent_validity`), because the POC must observe it. |
 | D6 | PostgreSQL through a compose file, bound to `127.0.0.1:55450`, data in a named Docker volume outside the repository. |
 | D7 | `pnpm poc:wipe` asks for confirmation, closes the accesses at Enable Banking, then deletes the volume even if closing failed, and says so. |
-| D8 | Pending operations are replaced as a whole at each successful sync, never matched to booked ones. How long one stayed pending is lost. |
+| D8 | Pending operations within the fetch window are replaced as a whole at each successful sync, never matched to booked ones. Pending operations before the lower bound remain marked as unverified. How long a replaced operation stayed pending is lost. |
 | D9 | Two buttons, personal and professional. The mark comes from the account's `usage`, else from the button. The owner can correct it, and later syncs keep the correction. |
 | D10 | No PSU header is sent by default. Setting `BANK_PSU_IP` turns on `Psu-Ip-Address` (that value) and `Psu-User-Agent` (the browser's). |
 
@@ -78,7 +78,7 @@ Domain and application import no framework, database or bank SDK. Server-only fi
 - `auth_attempts`: `state_hash` (unique), `requested_kind`, `created_at`, `expires_at`, `consumed_at`.
 - `connections`: `session_id`, `requested_kind`, `valid_until`, `status` (`active`, `expired`, `closed`), `created_at`.
 - `accounts`: `identification_hash` (unique), `connection_id`, `uid`, `kind` (`personal`, `professional`), `kind_set_by_owner`, `iban_last4`, `currency`, `product`, `cash_account_type`, `last_booked_sync_at`, `needs_full_history`.
-- `transactions`: `account_id`, `source` (`bank` for the POC), `status` (`booked`, `pending`), `dedup_key`, `entry_reference`, `amount_cents` (positive integer), `currency`, `direction` (`credit`, `debit`), `booking_date`, `transaction_date`, `value_date`, `effective_date`, `label`, `counterparty`, `bank_code`, `first_seen_at`. Unique on (`account_id`, `dedup_key`) for booked rows.
+- `transactions`: `account_id`, `source` (`bank` for the POC), `status` (`booked`, `pending`), `pending_unverified`, `dedup_key`, `entry_reference`, `amount_cents` (positive integer), `currency`, `direction` (`credit`, `debit`), `booking_date`, `transaction_date`, `value_date`, `effective_date`, `label`, `counterparty`, `bank_code`, `first_seen_at`. Unique on (`account_id`, `dedup_key`) for booked rows.
 - `sync_runs`: `account_id`, `status` (`running`, `succeeded`, `failed`, `interrupted`), `strategy`, `started_at`, `finished_at`, `pages`, `received`, `inserted`, `already_known`, `repeated_in_fetch`, `pending`, `ignored_by_status`, `unreadable`, `error_code`. At most one `running` per account, enforced by a partial unique index.
 
 ### Connection and callback
@@ -92,7 +92,7 @@ Domain and application import no framework, database or bank SDK. Server-only fi
 ### Sync
 
 - Accounts are synced one after another, each with its own run. A failure on one does not touch the others.
-- First sync after any authorization: `strategy=longest`, no dates. Later ones: `strategy=default` with `date_from` = the later of (newest booked date minus 30 days) and (today minus 89 days). After a gap of more than 89 days, reconnect to get the full history.
+- First sync after any authorization: `strategy=longest`, no dates. Later ones: `strategy=default` with `date_from` = the earlier of (newest booked date minus 30 days) and (oldest pending date, when present), clamped to no earlier than today minus 89 days. After a gap of more than 89 days, reconnect to get the full history.
 - All pages of an account are read into memory, then written in one database transaction. If any page fails, nothing is written for that account, `needs_full_history` keeps its value, and the page shows the error with a retry button.
 - Safeguards: a repeated `continuation_key` stops the sync with an error, as does passing 500 pages or 10 minutes. Each request has a 60-second timeout and an 8 MiB response limit. A sync aborts before storing transactions if all response bodies combined exceed 16 MiB, including retries. A GET is retried once after a timeout, a network error or a 5xx, never after a 429.
 - A `running` run older than 15 minutes becomes `interrupted` when the next sync starts, so a restart cannot block an account.
@@ -106,7 +106,7 @@ Domain and application import no framework, database or bank SDK. Server-only fi
 - IBANs matching their national format and checksum are replaced by `[IBAN …1234]` in labels, counterparties, bank references and operation codes before storage or display. Whitespace is allowed throughout a candidate.
 - A booked identity includes the effective date, amount, currency, direction, and normalized original reference, label and counterparty. The original text is normalized and hashed in memory before masking. Only the final 64-character SHA-256 key, which includes the rank within that identity, is stored with the masked transaction text. Distinct purchases sharing a reference get separate keys. Identical operations in one fetch each keep a rank, including operations with a reference. The same operations in a later fetch add nothing. Extra identical occurrences with a reference are counted in `repeated_in_fetch`.
 - Known limits: if the bank rewrites a label or counterparty, or starts giving a reference it did not give before, an operation can appear twice. The page shows the share of operations with a reference.
-- Pending rows of the account are deleted and replaced in the same database transaction. A pending operation that gets booked disappears from pending and enters as booked, once.
+- Pending rows in the fetch window are deleted and replaced in the same database transaction. Pending rows older than the bounded window stay marked as unverified. A pending operation in the window that gets booked disappears from pending and enters as booked, once.
 
 ### Logs
 
@@ -226,17 +226,17 @@ git log -p --format= origin/main..HEAD | grep -cFi -f .pipeline-reports/private-
 Run them after row 4. Workers never run them. The exact fish commands with real values are in `.pipeline-reports/owner-steps.md` (ignored by git).
 
 1. Fill in `.env` from `.env.example`, and restrict the rights of `.env` and of the private key to the owner.
-2. Start the database, apply the migration, build and start the app.
+2. Start the database, wait for PostgreSQL to accept connections, run `pnpm db:migrate`, then build and start the app.
 3. Publish the app on the tailnet with Tailscale Serve on port 443, required by the registered redirect address. First check that nothing else answers on that port, and that existing Serve rules are kept. Expected: 200 through Tailscale, 403 on the loopback address. Otherwise stop, and do not connect the bank.
-4. Open the page on the laptop and on the phone.
-5. Connect the personal account, wait for the end of the sync, then connect the professional one. The full history is available for about an hour, so retry a failure at once.
-6. Check that the personal account still syncs: this shows whether CIC accepts two accesses at the same time.
+4. Open the dashboard on the laptop and on the phone. Confirm that it loads without a storage error before connecting a bank.
+5. Connect the personal account, wait for the end of the sync, then connect the professional one. Full history is typically available for about an hour. Retry a failure promptly. If the first full fetch misses the window, record history depth as inconclusive and authorize again.
+6. If the page shows that the accounts share a bank connection, record the simultaneous-access result as inconclusive. Otherwise, check that the personal account still syncs after the second authorization.
 7. Sync again: each account must show 0 added, apart from operations that are really new. Compare about ten operations with the bank's app, including two identical ones if there are any.
-8. Sync again a few days later and check that operations that were pending appear once.
+8. Sync again a few days later and check that operations that were pending and have since booked appear once. Check any unverified older pending operations in the bank app.
 9. Fill in the ignored copy of the observation template, and note the cost.
 10. When finished, run `pnpm poc:wipe`, which deletes all POC transactions for good, then remove the Serve rule. Backups of the machine may still contain an older copy of the Docker data.
 
-If the bank answers `ASPSP_RATE_LIMIT_EXCEEDED`, wait 6 hours. To raise the limit, set `BANK_PSU_IP` to the public IP address and restart the app.
+If the bank answers `ASPSP_RATE_LIMIT_EXCEEDED`, wait 6 hours and authorize again if this delays the first full fetch past the history window. To raise the limit, set `BANK_PSU_IP` to the public IP address and restart the app. On HTTP 422 with `PSU_HEADER_NOT_PROVIDED`, remove the setting and restart the app.
 
 ## The POC succeeds if
 

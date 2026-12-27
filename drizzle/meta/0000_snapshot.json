@@ -1,5 +1,5 @@
 {
-  "id": "1c4c7c1a-162e-459a-902e-e4d5c36fec4b",
+  "id": "5636b07d-323e-4a8e-a220-3ec8128b8225",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -379,6 +379,13 @@
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true
+        },
+        "pending_unverified": {
+          "name": "pending_unverified",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "dedup_key": {
           "name": "dedup_key",

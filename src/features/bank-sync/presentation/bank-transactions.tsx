@@ -37,7 +37,7 @@ export function BankTransactions(props: {
                 </div>
                 <div className="transaction-value">
                   <strong>{bankAmount(transaction)}</strong>
-                  {transaction.status === 'pending' && <span className="transaction-secondary">Pending</span>}
+                  {transaction.status === 'pending' && <span className="transaction-secondary">{transaction.pendingUnverified ? 'Pending · Not verified by this sync' : 'Pending'}</span>}
                 </div>
               </li>
             ))}

@@ -9,11 +9,11 @@ const HOSTILE_LABEL = '<script>alert("fictional")</script>'
 const ACCOUNT: DashboardAccount = {
   id: '95b23108-9863-42d2-baa5-95e3d3dd0ed0', kind: 'personal', kindSetByOwner: false, ibanLast4: '1234',
   cashAccountType: 'CACC', product: 'Fictional current account', validUntil: SYNC_DATE, accessActive: true,
-  lastRun: null, ignoredByStatus: null, observations: null,
+  lastRun: null, ignoredByStatus: null, observations: null, sharedConnection: false, historyStatus: 'timely',
 }
 const TRANSACTION: DashboardTransaction = {
   id: 'f14588d2-8e06-4751-84e8-1de92848a5ba', accountId: ACCOUNT.id, status: 'pending', effectiveDate: SYNC_DATE,
-  label: HOSTILE_LABEL, counterparty: null, amountCents: 935, currency: 'EUR', direction: 'debit',
+  pendingUnverified: false, label: HOSTILE_LABEL, counterparty: null, amountCents: 935, currency: 'EUR', direction: 'debit',
 }
 
 it('escapes bank labels and shows pending status, signed amounts, coverage and card guesses', () => {
@@ -51,4 +51,18 @@ it('shows card evidence as unknown before the account has any operations', () =>
     connect: vi.fn(), sync: vi.fn(), correct: vi.fn(), retryRead: vi.fn(), setQuery: vi.fn(),
   }))
   expect(html).toContain('<dt>Card operations</dt><dd>Not known yet</dd>')
+})
+
+it('shows shared consent, inconclusive history and a hold outside the sync window', () => {
+  const account = { ...ACCOUNT, sharedConnection: true, historyStatus: 'inconclusive' as const }
+  const html = renderToStaticMarkup(createElement(BankDashboardPage, {
+    result: { ok: true, syncing: false, dashboard: {
+      accounts: [account], transactions: [{ ...TRANSACTION, pendingUnverified: true }], page: 1, pageCount: 1,
+    } },
+    action: null, notice: null, isSyncing: false, query: { page: 1 },
+    connect: vi.fn(), sync: vi.fn(), correct: vi.fn(), retryRead: vi.fn(), setQuery: vi.fn(),
+  }))
+  expect(html).toContain('Shares a bank connection with another account.')
+  expect(html).toContain('Inconclusive. Reconnect this account to measure history depth.')
+  expect(html).toContain('Pending · Not verified by this sync')
 })

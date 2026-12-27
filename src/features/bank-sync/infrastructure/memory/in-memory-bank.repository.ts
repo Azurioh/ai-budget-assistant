@@ -20,7 +20,7 @@ type MemoryRun = {
 
 type MemoryOperations = {
   readonly booked: ReadonlyMap<string, BookedOperation>
-  readonly pending: readonly BankOperation[]
+  readonly pending: readonly (BankOperation & { readonly pendingUnverified?: boolean })[]
 }
 
 const EXPIRY_CODES = new Set(['EXPIRED_SESSION', 'CLOSED_SESSION', 'REVOKED_SESSION'])
@@ -111,17 +111,23 @@ export class InMemoryBankRepository implements AuthorizationRepository, SyncRepo
         latestBookedDate = operation.effectiveDate
       }
     }
+    let oldestPendingDate: Date | null = null
+    for (const operation of operations?.pending ?? []) {
+      if (oldestPendingDate === null || operation.effectiveDate < oldestPendingDate) {
+        oldestPendingDate = operation.effectiveDate
+      }
+    }
     const run: SyncRun = {
       id: this.createId(), accountId, connectionId: account.connectionId, uid: account.uid,
       strategy: account.needsFullHistory ? 'longest' : 'default',
-      lastBookedSyncAt: account.lastBookedSyncAt, latestBookedDate,
+      lastBookedSyncAt: account.lastBookedSyncAt, latestBookedDate, oldestPendingDate,
     }
     this.runs.set(run.id, { run, startedAt: now, status: 'running' })
     return { ok: true, run }
   }
 
   /** @inheritdoc */
-  async succeed({ run, batch, now }: Parameters<SyncRepository['succeed']>[0]) {
+  async succeed({ run, batch, pendingFrom, now }: Parameters<SyncRepository['succeed']>[0]) {
     const account = this.findAccount(run.accountId)
     const record = this.runs.get(run.id)
     if (account?.connectionId !== run.connectionId || record?.status !== 'running') {
@@ -135,7 +141,10 @@ export class InMemoryBankRepository implements AuthorizationRepository, SyncRepo
         inserted++
       }
     }
-    this.operations.set(run.accountId, { booked, pending: [...batch.pending] })
+    const retained = pendingFrom === undefined ? [] : (this.operations.get(run.accountId)?.pending ?? [])
+      .filter((operation) => operation.effectiveDate < pendingFrom)
+      .map((operation) => ({ ...operation, pendingUnverified: true }))
+    this.operations.set(run.accountId, { booked, pending: [...retained, ...batch.pending] })
     this.accounts.set(account.identificationHash, { ...account, needsFullHistory: false, lastBookedSyncAt: now })
     this.runs.set(run.id, { ...record, status: 'succeeded' })
     return { inserted, alreadyKnown: batch.booked.length - inserted, pending: batch.pending.length }

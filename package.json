@@ -15,6 +15,7 @@
     "test": "vitest run",
     "scan:secrets": "bash scripts/scan-secrets.sh",
     "db:generate": "drizzle-kit generate",
+    "db:migrate": "node --env-file=.env node_modules/drizzle-kit/bin.cjs migrate",
     "test:db": "vitest run --config vitest.db.config.ts",
     "poc:wipe": "node scripts/poc-wipe.ts"
   },

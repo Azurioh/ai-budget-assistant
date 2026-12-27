@@ -8,20 +8,22 @@ import { dateFromIso } from '@/shared/providers/real-date.provider'
 const statusSchema = z.object({
   status: z.enum(['BOOK', 'PDNG', 'HOLD', 'SCHD', 'CNCL', 'RJCT', 'OTHR']),
 })
-const nameSchema = z.object({ name: z.string().nullish() }).nullish()
-const dateSchema = z.iso.date().nullish()
+const textSchema = z.string().refine((value) => !value.includes('\0'))
+const nameSchema = z.object({ name: textSchema.nullish() }).nullish()
+// ISO permits year zero; PostgreSQL dates do not.
+const dateSchema = z.iso.date().refine((value) => !value.startsWith('0000-')).nullish()
 const operationSchema = z.object({
   transaction_amount: z.object({ amount: z.string(), currency: z.string().regex(/^[A-Z]{3}$/) }),
   credit_debit_indicator: z.enum(['CRDT', 'DBIT']),
   booking_date: dateSchema,
   transaction_date: dateSchema,
   value_date: dateSchema,
-  remittance_information: z.array(z.string()).nullish(),
-  note: z.string().nullish(),
+  remittance_information: z.array(textSchema).nullish(),
+  note: textSchema.nullish(),
   debtor: nameSchema,
   creditor: nameSchema,
-  bank_transaction_code: z.object({ code: z.string().nullish() }).nullish(),
-  entry_reference: z.string().nullish(),
+  bank_transaction_code: z.object({ code: textSchema.nullish() }).nullish(),
+  entry_reference: textSchema.nullish(),
 })
 
 type MappingResult =

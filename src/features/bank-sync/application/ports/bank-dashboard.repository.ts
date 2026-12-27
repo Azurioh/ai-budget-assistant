@@ -50,6 +50,8 @@ export interface DashboardAccount {
   readonly product: string | null
   readonly validUntil: Date
   readonly accessActive: boolean
+  readonly sharedConnection: boolean
+  readonly historyStatus: 'timely' | 'awaiting' | 'inconclusive'
   readonly lastRun: DashboardSyncRun | null
   readonly ignoredByStatus: Readonly<Record<IgnoredBankStatus, number>> | null
   readonly observations: AccountObservations | null
@@ -60,6 +62,7 @@ export interface DashboardTransaction {
   readonly id: string
   readonly accountId: string
   readonly status: 'booked' | 'pending'
+  readonly pendingUnverified: boolean
   readonly effectiveDate: Date
   readonly label: string | null
   readonly counterparty: string | null

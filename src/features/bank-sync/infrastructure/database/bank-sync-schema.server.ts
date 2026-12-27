@@ -58,6 +58,7 @@ export const transactions = pgTable('transactions', {
   accountId: uuid('account_id').notNull().references(() => accounts.id),
   source: transactionSource('source').notNull(),
   status: transactionStatus('status').notNull(),
+  pendingUnverified: boolean('pending_unverified').notNull().default(false),
   dedupKey: varchar('dedup_key', { length: 64 }),
   entryReference: text('entry_reference'),
   amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
