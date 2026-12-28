@@ -8,6 +8,7 @@ import type { useBankDashboard } from '@/features/bank-sync/presentation/use-ban
 
 type PageProps = ReturnType<typeof useBankDashboard> & {
   dashboard: BankDashboard | null
+  bankReadFailed?: boolean
   historyAvailable: boolean
   query: DashboardQuery
   setQuery: (query: DashboardQuery) => void
@@ -37,6 +38,12 @@ export function BankDashboardPage(props: PageProps) {
         {props.authorizationNotice && <p>{props.authorizationNotice}</p>}
         {notice && !notice.accountId && <p>{notice.text}</p>}
       </div>
+      {dashboard && props.bankReadFailed && <div className="page-status">
+        <p role="alert">Impossible d’actualiser les données bancaires. Les données affichées peuvent être périmées.</p>
+        <BankActionButton type="button" disabled={action !== null} onClick={props.retryRead}>
+          {action?.type === 'refresh' ? 'Nouvelle tentative…' : 'Réessayer les données bancaires'}
+        </BankActionButton>
+      </div>}
       {dashboard ? (
         <div className="bank-columns">
           <div className="bank-account-stack">
@@ -74,7 +81,7 @@ export function BankDashboardPage(props: PageProps) {
           <BankTransactions dashboard={dashboard} query={props.query} setQuery={props.setQuery}
             unavailable={props.historyAvailable ? null : <div>
               <p role="alert">{BANK_DATA_UNAVAILABLE}</p>
-              <BankActionButton type="button" disabled={action !== null} onClick={props.retryRead}>Réessayer</BankActionButton>
+              {!props.bankReadFailed && <BankActionButton type="button" disabled={action !== null} onClick={props.retryRead}>Réessayer</BankActionButton>}
             </div>} />
         </div>
       ) : (

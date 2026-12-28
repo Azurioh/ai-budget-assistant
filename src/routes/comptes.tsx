@@ -58,6 +58,7 @@ function Comptes() {
     <BankDashboardPage
       {...bank}
       dashboard={dashboard}
+      bankReadFailed={!loaded.bank.result.ok}
       historyAvailable={historyAvailable}
       query={query}
       writesDisabled={unavailable || !loaded.bank.result.ok}

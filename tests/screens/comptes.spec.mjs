@@ -136,10 +136,39 @@ test('keeps history aligned with the URL when either read fails', async ({ page,
   } finally {
     await app.pool.query('ALTER TABLE unavailable_budget_months RENAME TO budget_months')
   }
-  await history.getByRole('button', { name: 'Réessayer' }).click()
+  await page.getByRole('button', { name: 'Réessayer les données bancaires' }).click()
   await expect(history.getByText('Page 2 sur 2')).toBeVisible()
   await expect(history.getByText('Opération page 50', { exact: true })).toBeVisible()
   await expect(history.getByText('Prélèvement fictif', { exact: true })).toHaveCount(0)
+})
+
+test('marks a cached bank page as stale and recovers without navigation after a bank-only failure', async ({ page, app }) => {
+  const { perso } = await seedMonth(app.pool)
+  await app.pool.query(`
+    INSERT INTO sync_runs (account_id, status, strategy, started_at)
+    VALUES ($1, 'running', 'default', now())`, [perso])
+  await page.clock.install()
+  await page.goto('/comptes?account=' + perso + '&page=1')
+  const url = page.url()
+  const history = page.getByRole('region', { name: 'Historique des opérations' })
+  const cachedRow = history.getByText('Prélèvement fictif', { exact: true })
+  const warning = page.getByText(/Les données affichées peuvent être périmées/)
+  await expect(cachedRow).toBeVisible()
+  await expect(page.getByText(/^Synchronisation en cours\. La page s’actualise/)).toBeVisible()
+  await app.pool.query('ALTER TABLE sync_runs RENAME TO unavailable_sync_runs')
+  try {
+    await page.clock.fastForward(3_100)
+    await expect(warning).toBeVisible()
+    await expect(cachedRow).toBeVisible()
+    await expect(page.getByText(/Impossible d’actualiser le budget/)).toHaveCount(0)
+  } finally {
+    await app.pool.query('ALTER TABLE unavailable_sync_runs RENAME TO sync_runs')
+  }
+  await app.pool.query("UPDATE sync_runs SET status = 'succeeded', finished_at = now() WHERE status = 'running'")
+  await page.getByRole('button', { name: 'Réessayer les données bancaires' }).click()
+  await expect(warning).toHaveCount(0)
+  await expect(cachedRow).toBeVisible()
+  await expect(page).toHaveURL(url)
 })
 
 test('ends the sync polling state even while the budget read fails', async ({ page, app }) => {

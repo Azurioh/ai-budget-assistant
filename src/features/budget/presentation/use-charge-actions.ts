@@ -8,7 +8,8 @@ import type { BudgetMonth, FixedCharge } from '@/features/budget/domain/budget-r
 import type { saveBudget } from '@/features/budget/presentation/server/budget.functions'
 
 type ChargeCommand = Extract<BudgetCommand, { action: `${string}-charge` | 'save-settings' }>
-type Change = { command: ChargeCommand; message: string; undoAt?: BudgetVersion; creationKey?: string; expected?: BudgetVersion; onStale?: () => void }
+type WriteFeedback = { onStale?: () => void; onError?: (message: string | null) => void }
+type Change = WriteFeedback & { command: ChargeCommand; message: string; undoAt?: BudgetVersion; creationKey?: string; expected?: BudgetVersion }
 type Notice = { text: string; version: BudgetVersion; undo: ChargeCommand | null }
 type Settings = Pick<BudgetMonth, 'activity' | 'incomeTaxIncluded' | 'plannedSavingsCents'>
 
@@ -58,21 +59,22 @@ export function useChargeActions({ budget, refresh, unavailable, write }: {
     requestAnimationFrame(() => { getReturnFocus()?.focus({ preventScroll: true }) })
   }
 
-  async function change({ command, message, undoAt, creationKey, expected, onStale }: Change) {
+  async function change({ command, message, undoAt, creationKey, expected, onStale, onError }: Change) {
     const observed = undoAt ?? expected ?? (editing ? draft.expected : version)
     if (unavailable || locked.current || observed === null) {
       return false
     }
     locked.current = true
     setPending(true)
-    setError(null)
+    const reportError = onError ?? setError
+    reportError(null)
     try {
       const result = await write({ data: { command, expected: observed, creationKey } })
       if (!result.ok) {
         if (result.code === 'STALE_BUDGET') {
           onStale?.()
         }
-        setError(result.code === 'STALE_BUDGET' ? await refreshStaleBudget(refresh) : refusalMessage(result.code))
+        reportError(result.code === 'STALE_BUDGET' ? await refreshStaleBudget(refresh) : refusalMessage(result.code))
         if (!undoAt && draft.observed && editing && result.code === 'STALE_BUDGET') {
           draft.refuse(draft.observed)
         }
@@ -94,7 +96,7 @@ export function useChargeActions({ budget, refresh, unavailable, write }: {
       }
       return true
     } catch {
-      setError(SAVE_ERROR)
+      reportError(SAVE_ERROR)
       return false
     } finally {
       locked.current = false
@@ -102,8 +104,8 @@ export function useChargeActions({ budget, refresh, unavailable, write }: {
     }
   }
 
-  function saveSettings({ values, message, expected, onStale }: { values: Partial<Settings>; message: string; expected: BudgetVersion; onStale: () => void }) {
-    return change({ command: { action: 'save-settings', ...values }, message, expected, onStale })
+  function saveSettings({ values, message, expected, onStale, onError }: WriteFeedback & { values: Partial<Settings>; message: string; expected: BudgetVersion }) {
+    return change({ command: { action: 'save-settings', ...values }, message, expected, onStale, onError })
   }
 
   function undo() {
@@ -112,8 +114,7 @@ export function useChargeActions({ budget, refresh, unavailable, write }: {
     }
   }
 
-  const clearError = () => { setError(null) }
-  return { editing, current, draft, pending, unavailable, error, notice, screen, open, close, getReturnFocus, change, saveSettings, undo, clearError }
+  return { editing, current, draft, pending, unavailable, error, notice, screen, open, close, getReturnFocus, change, saveSettings, undo }
 }
 
 function undoFor({ result: { previous, record }, command }: {
