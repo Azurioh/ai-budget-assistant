@@ -756,6 +756,10 @@ button.amount-row:active {
     grid-area: 1 / 2 / span 2;
   }
 
+  .month-under {
+    align-self: center;
+  }
+
   .chart-plot {
     block-size: 280px;
   }

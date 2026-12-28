@@ -29,9 +29,12 @@ test('keeps tabs aligned on laptops with short and long pages', async ({ page, a
     }
     await extra.evaluate((element) => { element.textContent = '' })
     const history = page.getByText('Voir tout l’historique', { exact: true })
+    await history.scrollIntoViewIfNeeded()
     await history.click()
+    await expect(page.locator('.bank-history')).toHaveAttribute('open', '')
     expect(await alignment(page)).toEqual(expected)
     await history.click()
+    await expect(page.locator('.bank-history')).not.toHaveAttribute('open')
     expect(await alignment(page)).toEqual(expected)
     await nav.getByRole('link', { name: 'Revenus' }).click()
     await extra.evaluate((element) => { element.textContent = '.app-content::after { display: block; content: ""; height: 2500px; }' })
@@ -73,6 +76,6 @@ async function alignment(page) {
     const rail = document.querySelector('.app-rail').getBoundingClientRect()
     const title = document.querySelector('main h1').getBoundingClientRect()
     const content = document.querySelector('.app-content').getBoundingClientRect()
-    return [rail.left, rail.top, rail.width, title.left, title.top, content.right]
+    return [rail.left, rail.top, rail.width, title.left, title.top + window.scrollY, content.right]
   })
 }

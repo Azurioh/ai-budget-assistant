@@ -143,7 +143,7 @@ test('switches navigation at 1024 px and keeps four keyboard-accessible items wi
     const navigation = page.getByRole(desktop ? 'navigation' : 'tablist', { name: 'Rubriques' })
     await expect(navigation.getByRole(desktop ? 'link' : 'tab')).toHaveText(['Mois', 'Revenus', 'Charges', 'Comptes'])
     await expect(page.getByRole(desktop ? 'tablist' : 'navigation', { name: 'Rubriques' })).toHaveCount(0)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
   }
   await sectionControl(page, 'Charges').press('Enter')
   await expect(page).toHaveURL(/\/charges$/)
