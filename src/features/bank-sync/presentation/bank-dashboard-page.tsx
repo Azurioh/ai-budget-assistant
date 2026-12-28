@@ -21,6 +21,7 @@ type PageProps = ReturnType<typeof useBankDashboard> & {
  */
 export function BankDashboardPage(props: PageProps) {
   const { result, action, notice } = props
+  const hasAccounts = result.ok && result.dashboard.accounts.length > 0
   return (
     <main className="bank-page">
       <header className="page-heading">
@@ -36,12 +37,6 @@ export function BankDashboardPage(props: PageProps) {
           <div className="bank-account-stack">
             <section className="section" aria-labelledby="accounts-title">
               <h2 id="accounts-title">Comptes courants</h2>
-              <div className="connect-actions">
-                <BankActionButton primary type="button" disabled={action !== null} onClick={() => props.connect('personal')}>Connecter un compte personnel</BankActionButton>
-                <BankActionButton type="button" disabled={action !== null} onClick={() => props.connect('professional')}>Connecter un compte professionnel</BankActionButton>
-              </div>
-              {action?.type === 'connect' && <p role="status">Ouverture de l’autorisation bancaire…</p>}
-              {result.dashboard.accounts.length === 0 && <p>Connectez un compte pour consulter ses opérations.</p>}
               <div className="accounts">
                 {result.dashboard.accounts.map((account) => (
                   <BankAccountCard
@@ -58,6 +53,14 @@ export function BankDashboardPage(props: PageProps) {
                   />
                 ))}
               </div>
+              <div className="connect-actions">
+                <BankActionButton primary={!hasAccounts} quiet={hasAccounts} type="button" disabled={action !== null}
+                  onClick={() => props.connect('personal')}>Connecter un compte personnel</BankActionButton>
+                <BankActionButton primary={!hasAccounts} quiet={hasAccounts} type="button" disabled={action !== null}
+                  onClick={() => props.connect('professional')}>Connecter un compte professionnel</BankActionButton>
+              </div>
+              {action?.type === 'connect' && <p role="status">Ouverture de l’autorisation bancaire…</p>}
+              {!hasAccounts && <p>Connectez un compte pour consulter ses opérations.</p>}
             </section>
             {props.savings}
           </div>

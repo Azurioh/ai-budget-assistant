@@ -43,6 +43,7 @@ it('escapes bank labels and shows pending status, signed amounts, coverage and c
   expect(html).toContain('Relancer la synchronisation')
   expect(html).toContain('La banque a mis trop de temps à répondre.')
   expect(html).toContain('Page 2 sur 3')
+  expect(html).toContain('<details class="bank-history" open="">')
 })
 
 it('shows card evidence as unknown before the account has any operations', () => {
@@ -52,6 +53,9 @@ it('shows card evidence as unknown before the account has any operations', () =>
     connect: vi.fn(), sync: vi.fn(), correct: vi.fn(), retryRead: vi.fn(), setQuery: vi.fn(),
   }))
   expect(html).toContain('<dt>Opérations par carte</dt><dd>Pas encore connu</dd>')
+  expect(html).toContain('<details class="bank-history"><summary>Voir tout l’historique</summary>')
+  expect(html.indexOf('Fictional current account')).toBeLessThan(html.indexOf('Connecter un compte personnel'))
+  expect(html.match(/bank-action quiet/g)).toHaveLength(2)
 })
 
 it('shows shared consent and inconclusive history', () => {
