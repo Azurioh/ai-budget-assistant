@@ -18,7 +18,9 @@ test('renders the ledger and curve and restores the cookie view on SSR and back 
   expect(await response.text()).toContain('class="month-rythme"')
   await page.getByRole('tab', { name: 'Revenus' }).click()
   await expect(page).toHaveURL(/\/revenus$/)
+  await expect(page.getByRole('heading', { name: 'Revenus', exact: true })).toBeVisible()
   await page.goBack()
+  await expect(page.getByRole('tab', { name: 'Mois' })).toHaveAttribute('aria-selected', 'true')
   await expect(curve).toBeVisible()
 })
 
