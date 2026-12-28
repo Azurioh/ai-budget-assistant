@@ -49,6 +49,7 @@ export function BankAccountCard(props: {
   saving: boolean
   syncing: boolean
   balance?: ReactNode
+  historicalLinks?: ReactNode
   notice?: string
   connect: (kind: AccountKind) => void
   sync: (id: string) => void
@@ -90,6 +91,7 @@ export function BankAccountCard(props: {
             </label>
             <BankActionButton type="submit" disabled={props.busy}>{props.saving ? 'Enregistrement…' : 'Enregistrer le type'}</BankActionButton>
           </form>
+          {props.historicalLinks}
           <div role="status">
             <LastSync run={account.lastRun} />
             {props.notice && <p>{props.notice}</p>}

@@ -5,7 +5,7 @@ import type { useAccountActions } from '@/features/budget/presentation/use-accou
 import { AmountRow } from '@/shared/ui/amount-row'
 
 type Model = ReturnType<typeof useAccountActions>
-type SectionProps = { budget: BudgetDisplay; model: Model }
+type SectionProps = { budget: BudgetDisplay; model: Pick<Model, 'pending' | 'syncing' | 'open' | 'change'> }
 
 /** @param props Account data and its actions.
  * @returns The independently typed savings balances and their total.

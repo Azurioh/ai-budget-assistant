@@ -1,10 +1,11 @@
+import { BudgetDraftReview } from '@/features/budget/presentation/budget-draft-review'
 import { useState } from 'react'
 import { GlassButton } from '@/components/liquid-glass/glass-button'
 import { GlassDialog, GlassDialogContent, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import type { OperationCorrection } from '@/features/budget/domain/budget-records'
 import { AccountAmountForm } from '@/features/budget/presentation/account-amount-form'
 import { operationAccount, operationAmount } from '@/features/budget/presentation/account-operation-display'
-import { dayLabel, type BudgetDisplay } from '@/features/budget/presentation/budget-display'
+import { dayLabel, euros, type BudgetDisplay } from '@/features/budget/presentation/budget-display'
 import type { useAccountActions } from '@/features/budget/presentation/use-account-actions'
 
 type Model = ReturnType<typeof useAccountActions>
@@ -28,7 +29,8 @@ const CREDIT_OPTIONS = [
  */
 export function AccountDialog({ target, budget, model }: { target: Target; budget: BudgetDisplay; model: Model }) {
   const [newSavings, setNewSavings] = useState(false)
-  const { close, getReturnFocus, error, pending, change } = model
+  const { close, getReturnFocus, error, pending, change, draft } = model
+  const blocked = pending || draft.confirmRequired || draft.waiting
   const operation = target.type === 'operation' ? budget.operations.find(({ id }) => id === target.id) : undefined
   const question = operation && budget.questions.some(({ transactionId }) => transactionId === operation.id)
   const options = question ? [DEBIT_OPTIONS[0], ...COMMON_OPTIONS] : operation?.direction === 'debit' ? DEBIT_OPTIONS : CREDIT_OPTIONS
@@ -44,22 +46,24 @@ export function AccountDialog({ target, budget, model }: { target: Target; budge
       <GlassDialogContent tint={0.86} className="income-dialog accounts-dialog" finalFocus={getReturnFocus}>
         <GlassDialogTitle>{dialogTitle({ target, newSavings, question: question === true })}</GlassDialogTitle>
         {target.type !== 'operation' || newSavings
-          ? <AccountAmountForm target={target} model={model} cancel={newSavings ? () => { setNewSavings(false) } : close} />
+          ? <AccountAmountForm target={target} model={model} blocked={blocked} cancel={newSavings ? () => { setNewSavings(false) } : close} />
           : <div className="operation-choices">
             {operation ? <>
               <p>{operation.label ?? 'Opération bancaire'} · {dayLabel(operation.effectiveOn)} · {operationAccount(operation)} · {operationAmount(operation)}</p>
-              {budget.savings.map((account) => <GlassButton key={account.id} className="budget-action" type="button" disabled={pending}
+              {budget.savings.map((account) => <GlassButton key={account.id} className="budget-action" type="button" disabled={blocked}
                 onClick={() => { answer({ treatment: 'savings', savingsAccountId: account.id }) }}>Épargne · {account.name}</GlassButton>)}
-              {operation.direction === 'debit' && <GlassButton className="budget-action" type="button" disabled={pending}
+              {operation.direction === 'debit' && <GlassButton className="budget-action" type="button" disabled={blocked}
                 onClick={() => { setNewSavings(true) }}>Nouveau compte épargne</GlassButton>}
-              {options.map(({ treatment, label }) => <GlassButton key={treatment} className="budget-action" type="button" disabled={pending}
+              {options.map(({ treatment, label }) => <GlassButton key={treatment} className="budget-action" type="button" disabled={blocked}
                 onClick={() => { answer({ treatment, savingsAccountId: null }) }}>{label}</GlassButton>)}
-              {!question && <GlassButton className="budget-action" type="button" disabled={pending || operation.correction === null}
+              {!question && <GlassButton className="budget-action" type="button" disabled={blocked || operation.correction === null}
                 onClick={() => { answer(null) }}>Revenir au traitement automatique</GlassButton>}
             </> : <p>Cette opération n’est plus disponible. Recharge la page pour actualiser la liste.</p>}
             {pending && <p role="status">Enregistrement…</p>}
             <GlassButton className="budget-action" type="button" disabled={pending} onClick={close}>Annuler</GlassButton>
           </div>}
+        {draft.confirmRequired && <BudgetDraftReview month={budget.version.month} details={targetDetails(model.target)}
+          confirm={draft.confirm} />}
         {error && <p className="income-error" role="alert">{error}</p>}
       </GlassDialogContent>
     </GlassDialog>
@@ -77,4 +81,20 @@ function dialogTitle({ target, newSavings, question }: { target: Target; newSavi
     return target.account ? 'Modifier le compte épargne' : 'Ajouter un compte épargne'
   }
   return question ? 'À quoi correspond ce virement ?' : 'Comment compter cette opération ?'
+}
+
+function targetDetails(target: Model['target']) {
+  if (target === 'new') {
+    return 'Nouveau compte épargne'
+  }
+  if (target === null) {
+    return 'Cet élément n’est plus dans la liste.'
+  }
+  if ('saved' in target) {
+    return target.saved ? `Solde saisi · ${euros(target.saved.balanceCents)}` : 'Aucun solde saisi'
+  }
+  if ('name' in target) {
+    return `${target.name} · ${euros(target.balanceCents)}`
+  }
+  return [target.label ?? 'Opération bancaire', operationAmount(target), dayLabel(target.effectiveOn), operationAccount(target)].join(' · ')
 }

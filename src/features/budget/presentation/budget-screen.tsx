@@ -1,3 +1,4 @@
+import { useParisDayRefresh } from '@/features/budget/presentation/use-paris-day-refresh'
 import { useState, type MouseEvent } from 'react'
 import { GlassButton } from '@/components/liquid-glass/glass-button'
 import { GlassCard } from '@/components/liquid-glass/glass-card'
@@ -27,7 +28,8 @@ type BudgetScreenProps = {
  */
 export function BudgetScreen(props: BudgetScreenProps) {
   const { budget, refresh, write = saveBudget } = props
-  const model = useIncomeActions({ version: budget.version, refresh, write })
+  useParisDayRefresh({ nextDay: budget.nextDay, refresh })
+  const model = useIncomeActions({ budget, refresh, write })
   const { editing, notice, pending, error, open, screen, change, undo } = model
   const [view, setView] = useState<MonthView>(props.page === 'month' ? props.initialView : 'releve')
   const [savingView, setSavingView] = useState(false)

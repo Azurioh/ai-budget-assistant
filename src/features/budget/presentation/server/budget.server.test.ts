@@ -321,3 +321,23 @@ describe('review regressions', () => {
     await expect(write(answer)).resolves.toEqual({ ok: false, code: 'SAVINGS_ACCOUNT_NOT_FOUND' })
   })
 })
+
+it('unlinks only the selected account’s historical income at the reviewed revision', async () => {
+  const historical = {
+    ...INCOME, id: INCOME_ID, transactionId: OPERATION_ID, createdAt: NOW,
+    expectedOn: '2026-08-03', receivedOn: '2026-08-04',
+  }
+  const { getServices, write } = setup({
+    incomes: [historical],
+    operations: [{ ...CREDIT, id: OPERATION_ID, accountId: ACCOUNT_ID }],
+  })
+  const command = { action: 'unlink-historical-income', id: INCOME_ID, transactionId: OPERATION_ID, accountId: ACCOUNT_ID }
+  const visible = await handleReadBudget(getServices)
+  expect(visible).toMatchObject({ ok: true, budget: { incomes: [], historicalLinks: [{ id: INCOME_ID, accountId: ACCOUNT_ID }] } })
+  await expect(write({ ...command, accountId: OTHER_ACCOUNT })).resolves.toEqual({ ok: false, code: 'OPERATION_WRONG_ACCOUNT' })
+  await expect(write({ action: 'save-settings', plannedSavingsCents: 500 })).resolves.toMatchObject({ ok: true })
+  await expect(handleWriteBudget({ data: { command, expected: { month: SETTINGS.month, revision: 0 } }, getServices }))
+    .resolves.toEqual({ ok: false, code: 'STALE_BUDGET' })
+  await expect(write(command)).resolves.toMatchObject({ ok: true, record: { ...historical, transactionId: null } })
+  await expect(handleReadBudget(getServices)).resolves.toMatchObject({ ok: true, budget: { historicalLinks: [] } })
+})

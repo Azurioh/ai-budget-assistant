@@ -22,6 +22,17 @@ export async function writeIncome(params: {
   const id = command.action === 'restore-income' ? command.record.id : command.id
   const previous = id === undefined ? null : await tx.findIncome(id)
   const currentMonth = monthOf(today)
+  if (command.action === 'unlink-historical-income') {
+    if (previous === null || previous.expectedOn >= currentMonth || previous.transactionId !== command.transactionId) {
+      return { ok: false, code: 'RECORD_NOT_FOUND' }
+    }
+    const operation = await tx.findOperation({ id: command.transactionId, ignoreLinkFor: { kind: 'income', id: previous.id } })
+    if (operation?.accountId !== command.accountId) {
+      return { ok: false, code: 'OPERATION_WRONG_ACCOUNT' }
+    }
+    const record = await tx.saveIncome({ ...previous, transactionId: null })
+    return { ok: true, previous, record }
+  }
   if (command.action !== 'report-income' && previous !== null && monthOf(previous.expectedOn) !== currentMonth) {
     return { ok: false, code: 'INCOME_OUTSIDE_MONTH' }
   }

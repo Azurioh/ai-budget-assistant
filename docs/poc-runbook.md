@@ -33,32 +33,41 @@ By hand, after row 5. Commands work in zsh and fish. Run them in this branch's f
    pnpm install --frozen-lockfile
    ```
 
-4. Save the database, then check that the copy can be read. It contains bank data; `dumps/` is ignored by git.
+4. Back up the database, read the whole archive and compare operation counts before and after the migration. Paste the block as one command in zsh or fish. Stop here if it fails or the counts differ. The unique archive stays in the git-ignored `dumps/` directory and contains bank data.
 
    ```sh
-   mkdir -p dumps
-   chmod 700 dumps
-   docker compose --project-name budget-poc exec -T postgres pg_dump -U budget_poc -Fc budget_poc > dumps/before-budget.dump
-   docker compose --project-name budget-poc exec -T postgres pg_restore --list < dumps/before-budget.dump
+   sh -c '
+     set -eu
+     trap "echo Stop here and keep the backup. >&2" EXIT
+     umask 077
+     mkdir -p dumps
+     chmod 700 dumps
+     archive=$(mktemp dumps/before-budget.XXXXXXXX)
+     echo "Backup: $archive"
+     db() { docker compose --project-name budget-poc exec -T postgres "$@"; }
+     count() { db psql -X -At -v ON_ERROR_STOP=1 -U budget_poc -d budget_poc -c "select count(*) from transactions"; }
+     db pg_dump -U budget_poc -Fc budget_poc > "$archive"
+     test -s "$archive"
+     db pg_restore --file=/dev/null < "$archive"
+     before=$(count)
+     case "$before" in ""|*[!0-9]*) exit 1 ;; esac
+     pnpm db:migrate
+     after=$(count)
+     echo "Operations before: $before; after: $after"
+     test "$before" = "$after"
+     trap - EXIT
+   '
    ```
 
-5. Count the operations, migrate, and count again. The two numbers must be equal.
-
-   ```sh
-   docker compose --project-name budget-poc exec -T postgres psql -U budget_poc -d budget_poc -c 'select count(*) from transactions'
-   pnpm db:migrate
-   docker compose --project-name budget-poc exec -T postgres psql -U budget_poc -d budget_poc -c 'select count(*) from transactions'
-   ```
-
-6. Build and start. The existing Tailscale Serve rule still applies, since the port is the same.
+5. Build and start. The existing Tailscale Serve rule still applies, since the port is the same.
 
    ```sh
    pnpm build
    pnpm start
    ```
 
-7. Open the app on the phone and the laptop. Type the month's income, charges and savings, and confirm the suggested matches. In Comptes, answer the questions about transfers, type both current account balances, and check how each operation is counted. Compare the remaining amount with a calculation by hand.
-8. To go back, stop the app and start the previous version from its folder. The new tables do not disturb it. **Do not run the previous version's `pnpm poc:wipe`: it deletes the whole volume, typed data included.**
+6. Open the app on the phone and the laptop. Type the month's income, charges and savings, and confirm the suggested matches. In Comptes, answer the questions about transfers, type both current account balances, and check how each operation is counted. Compare the remaining amount with a calculation by hand.
+7. To go back, stop the app and start the previous version from its folder. The new tables do not disturb it. **Do not run the previous version's `pnpm poc:wipe`: it deletes the whole volume, typed data included.**
 9. When satisfied, move `dumps/before-budget.dump` to the Trash.
 
 ## Remove POC data

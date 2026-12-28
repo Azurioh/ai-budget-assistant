@@ -15,5 +15,5 @@ function Charges() {
   if (!result.ok) {
     return <BudgetUnavailable />
   }
-  return <ChargesPage key={result.budget.settings.month} budget={result.budget} refresh={() => router.invalidate({ sync: true })} />
+  return <ChargesPage budget={result.budget} refresh={() => router.invalidate({ sync: true })} />
 }

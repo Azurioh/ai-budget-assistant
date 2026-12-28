@@ -1,4 +1,4 @@
-import { and, eq, gte, lt } from 'drizzle-orm'
+import { and, eq, gte, isNotNull, lt, or } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type { BudgetRepository, BudgetTransaction } from '@/features/budget/application/budget.repository'
 import { monthOf, nextMonth, shiftDay } from '@/features/budget/domain/budget-calendar'
@@ -32,7 +32,10 @@ export class DrizzleBudgetRepository implements BudgetRepository {
         const prior = monthOf(shiftDay({ date: month, days: -1 }))
         const chargeRows = await tx.select().from(fixedCharges).where(eq(fixedCharges.month, month)).orderBy(fixedCharges.day, fixedCharges.id)
         const incomeRows = await tx.select().from(incomes)
-          .where(and(gte(incomes.expectedOn, prior), lt(incomes.expectedOn, nextMonth(month))))
+          .where(or(
+            and(gte(incomes.expectedOn, prior), lt(incomes.expectedOn, nextMonth(month))),
+            and(lt(incomes.expectedOn, prior), isNotNull(incomes.transactionId)),
+          ))
           .orderBy(incomes.expectedOn, incomes.id)
         const currentAccounts = await tx.select({ id: accounts.id, kind: accounts.kind, lastBookedSyncAt: accounts.lastBookedSyncAt })
           .from(accounts).orderBy(accounts.kind, accounts.id)

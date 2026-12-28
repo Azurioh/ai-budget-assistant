@@ -57,6 +57,7 @@ const budgetCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('save-income'), id: id.optional(), fields: incomeFields }),
   z.strictObject({ action: z.literal('restore-income'), record: incomeRecord }),
   z.strictObject({ action: z.literal(['delete-income', 'report-income', 'unlink-income', 'undo-report-income']), id }),
+  z.strictObject({ action: z.literal('unlink-historical-income'), id, accountId: id, transactionId: id }),
   z.strictObject({ action: z.literal('link-income'), id, transactionId: id }),
   z.strictObject({ action: z.literal('save-charge'), id: id.optional(), fields: z.strictObject(chargeShape) }),
   z.strictObject({ action: z.literal('restore-charge'), record: chargeRecord }),

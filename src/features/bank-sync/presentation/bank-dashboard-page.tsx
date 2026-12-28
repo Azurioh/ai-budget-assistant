@@ -10,6 +10,7 @@ type PageProps = ReturnType<typeof useBankDashboard> & {
   query: DashboardQuery
   setQuery: (query: DashboardQuery) => void
   balance?: (accountId: string) => ReactNode
+  historicalLinks?: (accountId: string) => ReactNode
   savings?: ReactNode
   monthlyOperations?: ReactNode
   feedback?: ReactNode
@@ -43,6 +44,7 @@ export function BankDashboardPage(props: PageProps) {
                     key={account.id}
                     account={account}
                     balance={props.balance?.(account.id)}
+                    historicalLinks={props.historicalLinks?.(account.id)}
                     busy={action !== null}
                     syncing={action?.type === 'sync' && action.accountId === account.id}
                     saving={action?.type === 'correct' && action.accountId === account.id}

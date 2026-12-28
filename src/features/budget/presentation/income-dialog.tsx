@@ -1,3 +1,4 @@
+import { BudgetDraftReview } from '@/features/budget/presentation/budget-draft-review'
 import { editableEuros } from '@/features/budget/presentation/typed-euros'
 import { hasUnsavedFields, SAVE_BEFORE_LINK } from '@/features/budget/presentation/has-unsaved-fields'
 import { nextMonth, shiftDay } from '@/features/budget/domain/budget-calendar'
@@ -37,7 +38,7 @@ export function IncomeDialog({ budget, income, model }: {
   model: ReturnType<typeof useIncomeActions>
 }) {
   const creationKey = useCreationKey()
-  const [month] = useState(budget.version.month)
+  const month = model.draft.expected?.month ?? budget.version.month
   const [certainty, setCertainty] = useState<string>(income?.certainty ?? 'sure')
   const [accountKind, setAccountKind] = useState<string>(income?.accountKind ?? 'professional')
   const [received, setReceived] = useState(income?.receivedOn != null)
@@ -49,7 +50,8 @@ export function IncomeDialog({ budget, income, model }: {
   const dirty = textChanged || (income !== null && (certainty !== income.certainty
     || accountKind !== income.accountKind || received !== (income.receivedOn !== null)))
   const savedAmount = income ? editableEuros(income.amountCents) : ''
-  const { pending, error, change, close, getReturnFocus } = model
+  const { pending, error, change, close, getReturnFocus, draft, current } = model
+  const blocked = pending || draft.confirmRequired || draft.waiting
   const credits = budget.linkable.filter((operation) => operation.direction === 'credit' && operation.accountKind === income?.accountKind)
   const suggestion = budget.links.find((match) => match.kind === 'income' && match.recordId === income?.id)
   const activeOperation = credits.find((operation) => operation.id === (operationId || suggestion?.transactionId))
@@ -122,7 +124,7 @@ export function IncomeDialog({ budget, income, model }: {
             {income && dirty && <small className="dialog-field">{SAVE_BEFORE_LINK}</small>}
             {income && linked && <div className="dialog-field">
               <small>Revenu lié à une opération. Délie-la pour modifier le montant ou le compte.</small>
-              <GlassButton type="button" className="budget-action" disabled={pending || dirty}
+              <GlassButton type="button" className="budget-action" disabled={blocked || dirty}
                 onClick={() => { void change({ command: { action: 'unlink-income', id: income.id }, message: 'Revenu délié' }) }}>
                 Délier l’opération
               </GlassButton>
@@ -137,20 +139,23 @@ export function IncomeDialog({ budget, income, model }: {
                   </option>)}
                 </select>
               </DialogField>
-              <GlassButton type="button" className="budget-action" disabled={pending || dirty || !activeOperation} onClick={link}>
+              <GlassButton type="button" className="budget-action" disabled={blocked || dirty || !activeOperation} onClick={link}>
                 {suggestion?.transactionId === activeOperation?.id && activeOperation ? 'Confirmer le lien' : 'Lier l’opération'}
               </GlassButton>
             </div>}
-            {income && <GlassButton type="button" className="budget-action income-delete" disabled={pending}
+            {income && <GlassButton type="button" className="budget-action income-delete" disabled={blocked}
               onClick={() => { void change({ command: { action: 'delete-income', id: income.id }, message: 'Revenu supprimé' }) }}>
               Supprimer ce revenu
             </GlassButton>}
           </fieldset>
           {validation && !validation.amount && <p className="income-error" role="alert">{validation.message}</p>}
+          {draft.confirmRequired && <BudgetDraftReview month={budget.version.month}
+            details={current ? [current.source, euros(current.amountCents), dayLabel(current.expectedOn), current.accountKind === 'professional' ? 'Compte pro' : 'Compte perso', current.receivedOn ? 'Reçu' : 'À recevoir', current.transactionId ? 'Opération liée' : 'Sans lien'].join(' · ') : income ? 'Cet élément n’est plus dans la liste.' : 'Nouvelle saisie'}
+            confirm={draft.confirm} />}
           {error && <p className="income-error" role="alert">{error}</p>}
           <GlassDialogFooter className="income-dialog-footer">
             <GlassButton type="button" className="budget-action" onClick={close} disabled={pending}>Fermer</GlassButton>
-            <GlassButton type="submit" className="budget-primary" material="tinted" disabled={pending}>
+            <GlassButton type="submit" className="budget-primary" material="tinted" disabled={blocked}>
               {pending ? 'Enregistrement…' : income ? 'Enregistrer' : 'Ajouter'}
             </GlassButton>
           </GlassDialogFooter>

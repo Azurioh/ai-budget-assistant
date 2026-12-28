@@ -1,3 +1,4 @@
+import { BudgetDraftReview } from '@/features/budget/presentation/budget-draft-review'
 import { operationAccount } from '@/features/budget/presentation/account-operation-display'
 import { hasUnsavedFields, SAVE_BEFORE_LINK } from '@/features/budget/presentation/has-unsaved-fields'
 import { useCreationKey } from '@/features/budget/presentation/use-creation-key'
@@ -27,7 +28,8 @@ export function ChargeDialog({ budget, charge, model }: {
   const linked = charge?.transactionId != null
   const dirty = textChanged
   const savedAmount = charge ? editableEuros(charge.amountCents) : ''
-  const { pending, error, change, close, getReturnFocus } = model
+  const { pending, error, change, close, getReturnFocus, draft, current } = model
+  const blocked = pending || draft.confirmRequired || draft.waiting
   const debits = budget.linkable.filter(({ direction }) => direction === 'debit')
   const suggestion = budget.links.find((match) => match.kind === 'charge' && match.recordId === charge?.id)
   const selected = debits.find(({ id }) => id === (operationId ?? suggestion?.transactionId))
@@ -91,7 +93,7 @@ export function ChargeDialog({ budget, charge, model }: {
             {charge && dirty && <small className="dialog-field">{SAVE_BEFORE_LINK}</small>}
             {charge && linked && <div className="dialog-field">
               <small>Charge liée à une opération. Délie-la pour modifier le montant ou le paiement.</small>
-              <GlassButton type="button" className="budget-action" disabled={pending || dirty}
+              <GlassButton type="button" className="budget-action" disabled={blocked || dirty}
                 onClick={() => { void change({ command: { action: 'unlink-charge', id: charge.id }, message: 'Charge déliée' }) }}>
                 Délier l’opération
               </GlassButton>
@@ -105,20 +107,23 @@ export function ChargeDialog({ budget, charge, model }: {
                   </option>)}
                 </select>
               </DialogField>
-              <GlassButton type="button" className="budget-action" disabled={pending || dirty || !selected} onClick={link}>
+              <GlassButton type="button" className="budget-action" disabled={blocked || dirty || !selected} onClick={link}>
                 {selected && suggestion?.transactionId === selected.id ? 'Confirmer le lien' : 'Lier l’opération'}
               </GlassButton>
             </div>}
-            {charge && <GlassButton type="button" className="budget-action income-delete" disabled={pending}
+            {charge && <GlassButton type="button" className="budget-action income-delete" disabled={blocked}
               onClick={() => { void change({ command: { action: 'delete-charge', id: charge.id }, message: 'Charge supprimée' }) }}>
               Supprimer cette charge
             </GlassButton>}
           </fieldset>
           {validation && <p className="income-error" id={errorId} role="alert">{validation.message}</p>}
+          {draft.confirmRequired && <BudgetDraftReview month={budget.version.month}
+            details={current ? [current.name, euros(current.amountCents), `Jour ${current.day}`, current.paidOn ? 'Payée' : 'À payer', current.transactionId ? 'Opération liée' : 'Sans lien'].join(' · ') : charge ? 'Cet élément n’est plus dans la liste.' : 'Nouvelle saisie'}
+            confirm={draft.confirm} />}
           {error && <p className="income-error" role="alert">{error}</p>}
           <GlassDialogFooter className="income-dialog-footer">
             <GlassButton type="button" className="budget-action" onClick={close} disabled={pending}>Fermer</GlassButton>
-            <GlassButton type="submit" className="budget-primary" material="tinted" disabled={pending}>
+            <GlassButton type="submit" className="budget-primary" material="tinted" disabled={blocked}>
               {pending ? 'Enregistrement…' : charge ? 'Enregistrer la charge' : 'Ajouter la charge'}
             </GlassButton>
           </GlassDialogFooter>

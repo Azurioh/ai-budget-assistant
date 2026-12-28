@@ -1,3 +1,5 @@
+import { HistoricalIncomeLinks } from '@/features/budget/presentation/historical-income-links'
+import { useParisDayRefresh } from '@/features/budget/presentation/use-paris-day-refresh'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { z } from 'zod'
 import { BankDashboardPage } from '@/features/bank-sync/presentation/bank-dashboard-page'
@@ -35,8 +37,9 @@ function Comptes() {
   const bank = useBankDashboard({ result, refresh: router.invalidate })
   const budget = budgetResult.ok ? budgetResult.budget : null
 
+  useParisDayRefresh({ nextDay: budget?.nextDay, refresh: () => router.invalidate({ sync: true }) })
   const model = useAccountActions({
-    version: budget?.version ?? null, refresh: () => router.invalidate({ sync: true }),
+    budget, refresh: () => router.invalidate({ sync: true }),
     write: saveBudget, readBalance, sync: bank.sync,
   })
   const accounts = new Map(budget?.currentAccounts.map((account) => [account.id, account]))
@@ -51,10 +54,12 @@ function Comptes() {
         const account = accounts.get(id)
         return account && <CurrentAccountBalanceCard account={account} model={model} bankBusy={bank.action !== null} />
       }}
+      historicalLinks={(accountId) => budget && <HistoricalIncomeLinks accountId={accountId} budget={budget} model={model} />}
       savings={budget && <SavingsAccounts budget={budget} model={model} />}
       monthlyOperations={budget
         ? <MonthlyAccountOperations budget={budget} model={model} />
-        : <p role="alert">Impossible d’afficher les soldes et les opérations du mois. Recharge la page pour réessayer.</p>}
+        : <div><p role="alert">Impossible d’afficher les soldes et les opérations du mois.</p>
+          <button type="button" className="budget-action" onClick={() => { void router.invalidate() }}>Réessayer</button></div>}
       feedback={<>
         <AccountFeedback {...model} />
         {budget && model.editing && <AccountDialog target={model.editing} budget={budget} model={model} />}
@@ -65,5 +70,9 @@ function Comptes() {
 
 async function readBalance(accountId: string) {
   const updated = await getBudgetMonth()
-  return updated.ok ? updated.budget.currentAccounts.find(({ id }) => id === accountId) ?? null : null
+  if (!updated.ok) {
+    return null
+  }
+  const account = updated.budget.currentAccounts.find(({ id }) => id === accountId)
+  return account ? { ...account, version: updated.budget.version } : null
 }

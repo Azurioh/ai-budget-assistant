@@ -6,7 +6,7 @@ import { suggestLinks } from '@/features/budget/domain/link-suggestions'
 import { transferQuestions } from '@/features/budget/domain/transfer-questions'
 import { isMonthlyOperation, treatOperations } from '@/features/budget/domain/treat-operations'
 import type { DateProvider } from '@/shared/providers/date.provider'
-import { parisDate } from '@/shared/providers/paris-date'
+import { nextParisDay, parisDate } from '@/shared/providers/paris-date'
 
 const MANUAL_LINK_LOOKBACK = 10
 const BALANCE_SYNC_FRESH_MS = 15 * 60 * 1_000
@@ -32,6 +32,13 @@ export async function readBudget(params: { repository: BudgetRepository; clock: 
     && operation.effectiveOn >= earliest && operation.effectiveOn <= today)
   const links = suggestLinks({ incomes: currentIncomes, charges, operations: linkable })
   const questions = transferQuestions({ monthlyOperations, history: treated, suggestions: links, savings })
+  const operationAccounts = new Map(operations.map(({ id, accountId }) => [id, accountId]))
+  const historicalLinks = incomes.flatMap(({ id, source, expectedOn, receivedOn, amountCents, transactionId }) => {
+    const accountId = transactionId && operationAccounts.get(transactionId)
+    return accountId && transactionId && expectedOn < month
+      ? [{ id, source, expectedOn, receivedOn, amountCents, accountId, transactionId }]
+      : []
+  })
   const currentAccounts = accounts.map((account) => {
     const saved = balances.find((balance) => balance.accountId === account.id) ?? null
     const balance = saved === null ? null : calculateCurrentAccountBalance({
@@ -48,8 +55,8 @@ export async function readBudget(params: { repository: BudgetRepository; clock: 
     }
   })
   return {
-    today, version: { month, revision: snapshot.revision }, settings, incomes: currentIncomes, previousUnreceived, charges, savings, operations: monthlyOperations,
-    linkable, links, questions, currentAccounts,
+    today, nextDay: nextParisDay(now), version: { month, revision: snapshot.revision }, settings, incomes: currentIncomes, previousUnreceived, charges, savings, operations: monthlyOperations,
+    linkable, links, questions, currentAccounts, historicalLinks,
     questionCount: questions.length,
     calculation: calculateBudget({ today, settings, incomes: currentIncomes, charges, operations: monthlyOperations }),
   }

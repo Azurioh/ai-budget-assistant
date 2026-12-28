@@ -15,6 +15,7 @@ export type BudgetCommand =
   | { action: 'restore-income'; record: Income }
   | { action: 'undo-report-income'; id: string }
   | { action: 'delete-income' | 'report-income' | 'unlink-income'; id: string }
+  | { action: 'unlink-historical-income'; id: string; accountId: string; transactionId: string }
   | { action: 'link-income'; id: string; transactionId: string }
   | { action: 'save-charge'; id?: string; fields: ChargeFields }
   | { action: 'restore-charge'; record: FixedCharge }

@@ -16,7 +16,7 @@ type Target = Balance | { type: 'savings'; account: SavingsAccount | null } | { 
 /** @param props Dialog target, account actions and form cancellation.
  * @returns The form for a balance, a savings account or a new account with its transfer answer.
  */
-export function AccountAmountForm({ target, model, cancel }: { target: Target; model: Model; cancel: () => void }) {
+export function AccountAmountForm({ target, model, blocked, cancel }: { target: Target; model: Model; blocked: boolean; cancel: () => void }) {
   const creationKey = useCreationKey()
   const { pending, change } = model
   const validationId = useId()
@@ -27,6 +27,9 @@ export function AccountAmountForm({ target, model, cancel }: { target: Target; m
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (blocked) {
+      return
+    }
     const form = new FormData(event.currentTarget)
     const amountSchema = target.type === 'balance' ? typedBalanceEuros : typedEuros
     const result = amountSchema.safeParse(form.get('amount'))
@@ -76,7 +79,7 @@ export function AccountAmountForm({ target, model, cancel }: { target: Target; m
             aria-invalid={validation?.field === 'amount' || undefined}
             aria-describedby={validation?.field === 'amount' ? validationId : undefined} />
         </DialogField>
-        {savingsAccount && <GlassButton type="button" className="budget-action income-delete"
+        {savingsAccount && <GlassButton type="button" className="budget-action income-delete" disabled={blocked}
           onClick={() => { void change({ command: { action: 'delete-savings', id: savingsAccount.id }, message: 'Compte épargne supprimé' }) }}>
           Supprimer ce compte épargne
         </GlassButton>}
@@ -84,7 +87,7 @@ export function AccountAmountForm({ target, model, cancel }: { target: Target; m
       {validation && <p id={validationId} className="income-error" role="alert">{validation.message}</p>}
       <GlassDialogFooter className="income-dialog-footer">
         <GlassButton type="button" className="budget-action" disabled={pending} onClick={cancel}>Annuler</GlassButton>
-        <GlassButton type="submit" className="budget-primary" material="tinted" disabled={pending || !canSave}>
+        <GlassButton type="submit" className="budget-primary" material="tinted" disabled={blocked || !canSave}>
           {pending ? 'Enregistrement…' : 'Enregistrer le solde'}
         </GlassButton>
       </GlassDialogFooter>

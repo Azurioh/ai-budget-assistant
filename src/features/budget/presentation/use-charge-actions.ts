@@ -1,3 +1,5 @@
+import { useBudgetDraft } from '@/features/budget/presentation/use-budget-draft'
+import type { BudgetDisplay } from '@/features/budget/presentation/budget-display'
 import type { BudgetVersion } from '@/features/budget/application/budget-version'
 import { refreshStaleBudget } from '@/features/budget/presentation/stale-budget-feedback'
 import { useRef, useState, type MouseEvent } from 'react'
@@ -15,17 +17,20 @@ const SAVE_ERROR = 'Impossible d’enregistrer cette modification. Réessaie.'
 /** @param params The current settings, server write and refresh actions.
  * @returns Charge dialog, changes to charges and settings, and undo.
  */
-export function useChargeActions({ version, refresh, write }: {
-  version: BudgetVersion
+export function useChargeActions({ budget, refresh, write }: {
+  budget: BudgetDisplay
   refresh: () => Promise<void>
   write: typeof saveBudget
 }) {
   const [editing, setEditing] = useState<FixedCharge | 'new' | null>(null)
+  const {version} = budget
+  const current = editing && editing !== 'new' ? budget.charges.find((record) => record.id === editing.id) ?? null : null
+  const currentTarget = JSON.stringify(editing === 'new' ? 'new' : current)
+  const draft = useBudgetDraft({ version, target: currentTarget })
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const locked = useRef(false)
-  const openedAt = useRef<BudgetVersion | null>(null)
   const opener = useRef<HTMLElement | null>(null)
   const screen = useRef<HTMLElement | null>(null)
 
@@ -33,7 +38,7 @@ export function useChargeActions({ version, refresh, write }: {
     if (locked.current) {
       return
     }
-    openedAt.current = version
+    draft.open({ version, target: JSON.stringify(charge) })
     opener.current = event.currentTarget
     setError(null)
     setEditing(charge)
@@ -53,7 +58,7 @@ export function useChargeActions({ version, refresh, write }: {
   }
 
   async function change({ command, message, undoAt, creationKey, expected }: Change) {
-    const observed = undoAt ?? expected ?? (editing ? openedAt.current : version)
+    const observed = undoAt ?? expected ?? (editing ? draft.expected : version)
     if (locked.current || observed === null) {
       return false
     }
@@ -64,6 +69,9 @@ export function useChargeActions({ version, refresh, write }: {
       const result = await write({ data: { command, expected: observed, creationKey } })
       if (!result.ok) {
         setError(result.code === 'STALE_BUDGET' ? await refreshStaleBudget(refresh) : refusalMessage(result.code))
+        if (!undoAt && draft.observed && editing && result.code === 'STALE_BUDGET') {
+          draft.refuse(draft.observed)
+        }
         if (undoAt && result.code === 'STALE_BUDGET') {
           setNotice(null)
         }
@@ -100,7 +108,7 @@ export function useChargeActions({ version, refresh, write }: {
     }
   }
 
-  return { editing, pending, error, notice, screen, open, close, getReturnFocus, change, saveSettings, undo }
+  return { editing, current, draft, pending, error, notice, screen, open, close, getReturnFocus, change, saveSettings, undo }
 }
 
 function undoFor({ result: { previous, record }, command }: {

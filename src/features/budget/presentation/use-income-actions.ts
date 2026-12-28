@@ -1,3 +1,5 @@
+import { useBudgetDraft } from '@/features/budget/presentation/use-budget-draft'
+import type { BudgetDisplay } from '@/features/budget/presentation/budget-display'
 import type { BudgetVersion } from '@/features/budget/application/budget-version'
 import { refreshStaleBudget } from '@/features/budget/presentation/stale-budget-feedback'
 import { useRef, useState, type MouseEvent } from 'react'
@@ -17,17 +19,20 @@ const REFRESH_ERROR = 'Recharge la page pour actualiser le montant.'
  * @param write Budget server action, injectable for isolated rendering.
  * @returns Dialog selection, write status and undo controls.
  */
-export function useIncomeActions({ version, refresh, write }: {
-  version: BudgetVersion
+export function useIncomeActions({ budget, refresh, write }: {
+  budget: BudgetDisplay
   refresh: () => Promise<void>
   write: typeof saveBudget
 }) {
   const [editing, setEditing] = useState<Income | 'new' | null>(null)
+  const {version} = budget
+  const current = editing && editing !== 'new' ? budget.incomes.find((record) => record.id === editing.id) ?? null : null
+  const currentTarget = JSON.stringify(editing === 'new' ? 'new' : current)
+  const draft = useBudgetDraft({ version, target: currentTarget })
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const locked = useRef(false)
-  const openedAt = useRef<BudgetVersion | null>(null)
   const opener = useRef<HTMLElement | null>(null)
   const screen = useRef<HTMLElement | null>(null)
 
@@ -35,7 +40,7 @@ export function useIncomeActions({ version, refresh, write }: {
     if (locked.current) {
       return
     }
-    openedAt.current = version
+    draft.open({ version, target: JSON.stringify(params.income) })
     opener.current = params.event.currentTarget
     setError(null)
     setEditing(params.income)
@@ -60,7 +65,7 @@ export function useIncomeActions({ version, refresh, write }: {
   }
 
   async function change({ command, message, markedReceived, undoAt, creationKey }: Change) {
-    const observed = undoAt ?? (editing ? openedAt.current : version)
+    const observed = undoAt ?? (editing ? draft.expected : version)
     if (locked.current || observed === null) {
       return
     }
@@ -71,6 +76,9 @@ export function useIncomeActions({ version, refresh, write }: {
       const result = await write({ data: { command, expected: observed, creationKey } })
       if (!result.ok) {
         setError(result.code === 'STALE_BUDGET' ? await refreshStaleBudget(refresh) : refusalMessage(result.code))
+        if (!undoAt && draft.observed && editing && result.code === 'STALE_BUDGET') {
+          draft.refuse(draft.observed)
+        }
         if (undoAt && result.code === 'STALE_BUDGET') {
           setNotice(null)
         }
@@ -112,7 +120,7 @@ export function useIncomeActions({ version, refresh, write }: {
     }
   }
 
-  return { editing, pending, error, notice, screen, open, close, getReturnFocus, change, undo }
+  return { editing, current, draft, pending, error, notice, screen, open, close, getReturnFocus, change, undo }
 }
 
 function refusalMessage(code: BudgetRefusal) {

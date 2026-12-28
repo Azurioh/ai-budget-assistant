@@ -1,3 +1,4 @@
+import { useParisDayRefresh } from '@/features/budget/presentation/use-paris-day-refresh'
 import { Add01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { GlassButton } from '@/components/liquid-glass/glass-button'
@@ -20,7 +21,8 @@ export function ChargesPage({ budget, refresh }: {
   refresh: () => Promise<void>
 }) {
   const { calculation } = budget
-  const model = useChargeActions({ version: budget.version, refresh, write: saveBudget })
+  useParisDayRefresh({ nextDay: budget.nextDay, refresh })
+  const model = useChargeActions({ budget, refresh, write: saveBudget })
   const { editing, notice, error, pending, open, screen, undo } = model
   const reserved = calculation.chargesCents + calculation.contributions.deductedCents + calculation.savingsCents
   const suggested = new Set(budget.links.filter(({ kind }) => kind === 'charge').map(({ recordId }) => recordId))

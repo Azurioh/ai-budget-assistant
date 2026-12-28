@@ -76,6 +76,7 @@ async function applyCommand(params: {
     case 'report-income':
     case 'link-income':
     case 'unlink-income':
+    case 'unlink-historical-income':
     case 'undo-report-income':
       return writeIncome({ command, tx, today, now, carry: current.carry })
     case 'save-charge':

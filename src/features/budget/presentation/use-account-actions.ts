@@ -1,3 +1,4 @@
+import { useBudgetDraft } from '@/features/budget/presentation/use-budget-draft'
 import { prepareBalanceReference } from '@/features/budget/application/prepare-balance-reference'
 import type { BudgetVersion } from '@/features/budget/application/budget-version'
 import { refreshStaleBudget } from '@/features/budget/presentation/stale-budget-feedback'
@@ -19,20 +20,22 @@ const SAVE_ERROR = 'Impossible d’enregistrer cette modification. Réessaie.'
 /** @param params Protected write, refresh and balance sync actions.
  * @returns Comptes state, mutations, dialog focus and undo.
  */
-export function useAccountActions({ version, refresh, write, readBalance, sync }: {
-  version: BudgetVersion | null
+export function useAccountActions({ budget, refresh, write, readBalance, sync }: {
+  budget: BudgetDisplay | null
   refresh: () => Promise<void>
   write: typeof saveBudget
-  readBalance: (accountId: string) => Promise<Pick<CurrentAccount, 'lastBookedSyncAt' | 'needsBalanceSync'> | null>
+  readBalance: (accountId: string) => Promise<(CurrentAccount & { version: BudgetVersion }) | null>
   sync: (accountId: string) => Promise<boolean>
 }) {
   const [editing, setEditing] = useState<EditTarget | null>(null)
+  const version = budget?.version ?? null
+  const latestTarget = currentTarget({ budget, editing })
+  const draft = useBudgetDraft(version && { version, target: JSON.stringify(latestTarget) })
   const [pending, setPending] = useState(false)
   const [syncing, setSyncing] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const lock = useRef(false)
-  const openedAt = useRef<BudgetVersion | null>(null)
   const opener = useRef<HTMLElement | null>(null)
   const screen = useRef<HTMLDivElement | null>(null)
 
@@ -40,14 +43,14 @@ export function useAccountActions({ version, refresh, write, readBalance, sync }
     if (lock.current) {
       return false
     }
-    openedAt.current = version
     opener.current = event.currentTarget
     setError(null)
     return true
   }
 
   function open({ event, target }: { event: MouseEvent<HTMLElement>; target: Exclude<EditTarget, BalanceTarget> }) {
-    if (prepare(event)) {
+    if (version && prepare(event)) {
+      draft.open({ version, target: JSON.stringify(currentTarget({ budget, editing: target })) })
       setEditing(target)
     }
   }
@@ -61,7 +64,9 @@ export function useAccountActions({ version, refresh, write, readBalance, sync }
     try {
       const prepared = await prepareBalanceReference({ read: () => readBalance(account.id), sync: () => sync(account.id) })
       if (prepared) {
-        setEditing({ type: 'balance', account, ...prepared })
+        const { state: { version: readVersion, ...readAccount }, reference, syncFailed } = prepared
+        draft.open({ version: readVersion, target: JSON.stringify(balanceTarget(readAccount)) })
+        setEditing({ type: 'balance', account: readAccount, reference, syncFailed })
       } else {
         setError('Impossible de vérifier la dernière synchronisation. Réessaie d’ouvrir la saisie du solde.')
       }
@@ -90,7 +95,7 @@ export function useAccountActions({ version, refresh, write, readBalance, sync }
   }
 
   async function change({ command, message, undoAt, creationKey }: Change) {
-    const observed = undoAt ?? (editing ? openedAt.current : version)
+    const observed = undoAt ?? (editing ? draft.expected : version)
     if (lock.current || observed === null) {
       return
     }
@@ -101,6 +106,9 @@ export function useAccountActions({ version, refresh, write, readBalance, sync }
       const result = await write({ data: { command, expected: observed, creationKey } })
       if (!result.ok) {
         setError(result.code === 'STALE_BUDGET' ? await refreshStaleBudget(refresh) : refusalMessage(result.code))
+        if (!undoAt && draft.observed && editing && result.code === 'STALE_BUDGET') {
+          draft.refuse(draft.observed)
+        }
         if (undoAt && result.code === 'STALE_BUDGET') {
           setNotice(null)
         }
@@ -130,7 +138,7 @@ export function useAccountActions({ version, refresh, write, readBalance, sync }
     }
   }
 
-  return { editing, pending, syncing, error, notice, screen, open, openBalance, getReturnFocus, close, change, undo }
+  return { editing, target: latestTarget, draft, pending, syncing, error, notice, screen, open, openBalance, getReturnFocus, close, change, undo }
 }
 
 function refusalMessage(code: BudgetRefusal) {
@@ -152,4 +160,23 @@ function refusalMessage(code: BudgetRefusal) {
     default:
       return SAVE_ERROR
   }
+}
+
+
+function balanceTarget(account: CurrentAccount) {
+  return { kind: account.kind, saved: account.saved }
+}
+
+function currentTarget({ budget, editing }: { budget: BudgetDisplay | null; editing: EditTarget | null }) {
+  if (editing?.type === 'balance') {
+    const account = budget?.currentAccounts.find(({ id }) => id === editing.account.id)
+    return account ? balanceTarget(account) : null
+  }
+  if (editing?.type === 'savings') {
+    return editing.account ? budget?.savings.find(({ id }) => id === editing.account?.id) ?? null : 'new' as const
+  }
+  if (editing?.type === 'operation') {
+    return budget?.operations.find(({ id }) => id === editing.id) ?? null
+  }
+  return null
 }

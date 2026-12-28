@@ -40,8 +40,7 @@ it('shows received income in the Relevé detail and only the deduction in the ru
 it('distinguishes accounts for each transfer question', async () => {
   const budget = await budgetFixture()
   const model: ComponentProps<typeof MonthlyAccountOperations>['model'] = {
-    editing: null, pending: false, syncing: null, error: null, notice: null, screen: { current: null },
-    getReturnFocus: () => null, open: noop, close: noop, undo: noop, openBalance: async () => {}, change: async () => {},
+    pending: false, syncing: null, open: noop, change: async () => {},
   }
   const questions = renderToStaticMarkup(createElement(MonthlyAccountOperations, { budget, model }))
   expect(questions.match(/VIR SEPA<\/b><small>[^<]+Compte (?:pro|perso)/g)).toHaveLength(2)
