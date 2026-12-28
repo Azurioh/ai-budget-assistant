@@ -1,5 +1,5 @@
 import type { BankOperation } from '@/features/bank-sync/domain/bank-operation'
-import type { transactions } from '@/features/bank-sync/infrastructure/database/bank-sync-schema.server'
+import type { transactions } from '@/shared/database/bank-sync-schema.server'
 
 /** Converts an already-validated and masked operation to a database row.
  * @param params The operation, account, observed date and optional booked key.

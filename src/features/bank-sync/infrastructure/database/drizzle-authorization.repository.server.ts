@@ -1,9 +1,9 @@
 import { and, eq, gt, isNull, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type { AuthorizationRepository } from '@/features/bank-sync/application/ports/authorization.repository'
-import { StorageError } from '@/features/bank-sync/application/ports/storage-error'
-import { accounts, authAttempts, connections, syncRuns } from '@/features/bank-sync/infrastructure/database/bank-sync-schema.server'
-import { databaseOperation } from '@/features/bank-sync/infrastructure/database/database-operation.server'
+import { StorageError } from '@/shared/database/storage-error'
+import { accounts, authAttempts, connections, syncRuns } from '@/shared/database/bank-sync-schema.server'
+import { databaseOperation } from '@/shared/database/database-operation.server'
 
 /** PostgreSQL adapter for one-time attempts and atomic connection updates. */
 export class DrizzleAuthorizationRepository implements AuthorizationRepository {

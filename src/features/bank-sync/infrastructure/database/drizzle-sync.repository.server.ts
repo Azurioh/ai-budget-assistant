@@ -1,9 +1,9 @@
 import { and, asc, desc, eq, lt } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type { SyncRepository } from '@/features/bank-sync/application/ports/sync.repository'
-import { StorageError } from '@/features/bank-sync/application/ports/storage-error'
-import { accounts, connections, syncRuns, transactions } from '@/features/bank-sync/infrastructure/database/bank-sync-schema.server'
-import { databaseOperation } from '@/features/bank-sync/infrastructure/database/database-operation.server'
+import { StorageError } from '@/shared/database/storage-error'
+import { accounts, connections, syncRuns, transactions } from '@/shared/database/bank-sync-schema.server'
+import { databaseOperation } from '@/shared/database/database-operation.server'
 import { toOperationRow } from '@/features/bank-sync/infrastructure/database/operation-row.mapper.server'
 
 const INSERT_BATCH_SIZE = 1_000

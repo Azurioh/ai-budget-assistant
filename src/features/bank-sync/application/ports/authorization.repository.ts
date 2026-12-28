@@ -1,7 +1,5 @@
+import type { AccountKind } from '@/shared/domain/account-kind'
 import type { BankSession } from '@/features/bank-sync/application/ports/bank-client'
-
-/** The requested or assigned account classification. */
-export type AccountKind = 'personal' | 'professional'
 
 /** A single-use authorization attempt. */
 export interface AuthorizationAttempt {

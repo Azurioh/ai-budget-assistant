@@ -1,9 +1,9 @@
 import { sql } from 'drizzle-orm'
 import { bigint, boolean, check, date, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core'
-import type { IgnoredBankStatus } from '@/features/bank-sync/domain/bank-operation'
+import { ACCOUNT_KINDS } from '@/shared/domain/account-kind'
 
 /** Account classifications stored by the POC. */
-export const accountKind = pgEnum('account_kind', ['personal', 'professional'])
+export const accountKind = pgEnum('account_kind', ACCOUNT_KINDS)
 /** Consent lifecycle. */
 export const connectionStatus = pgEnum('connection_status', ['active', 'expired', 'closed'])
 /** Persisted bank operation states. */
@@ -92,7 +92,7 @@ export const syncRuns = pgTable('sync_runs', {
   alreadyKnown: integer('already_known'),
   repeatedInFetch: integer('repeated_in_fetch'),
   pending: integer('pending'),
-  ignoredByStatus: jsonb('ignored_by_status').$type<Readonly<Record<IgnoredBankStatus, number>>>(),
+  ignoredByStatus: jsonb('ignored_by_status').$type<Readonly<Record<string, number>>>(),
   unreadable: integer('unreadable'),
   errorCode: text('error_code'),
 }, (table) => [

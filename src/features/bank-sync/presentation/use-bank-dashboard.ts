@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { AccountKind } from '@/features/bank-sync/application/ports/authorization.repository'
+import type { AccountKind } from '@/shared/domain/account-kind'
 import {
   connectBankAccount, getBankDashboard, saveBankAccountKind, syncConnectedAccount,
 } from '@/features/bank-sync/presentation/server/bank-sync.functions'

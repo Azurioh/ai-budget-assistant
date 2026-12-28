@@ -1,7 +1,7 @@
 import type { AuthorizationRepository } from '@/features/bank-sync/application/ports/authorization.repository'
 import type { AuthorizationStateProvider } from '@/features/bank-sync/application/ports/authorization-state.provider'
 import type { BankAccessCloser } from '@/features/bank-sync/application/ports/bank-access.repository'
-import { StorageError } from '@/features/bank-sync/application/ports/storage-error'
+import { StorageError } from '@/shared/database/storage-error'
 import type { BankClient } from '@/features/bank-sync/application/ports/bank-client'
 import type { DateProvider } from '@/shared/providers/date.provider'
 

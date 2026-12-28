@@ -21,7 +21,13 @@ If the bank rate-limits the connection, wait six hours. If this delays the first
 
 ## Remove POC data
 
-Stop the app, keep the POC database running, and run `pnpm poc:wipe`. Type `WIPE` to close bank access and permanently delete the `budget-poc` database volume. If any access remains open or the command cannot determine the count, revoke the access from the bank or Enable Banking. Open access lasts until it expires or is revoked.
+Stop the app, keep the POC database running, and run `pnpm poc:wipe`.
+
+- Type `WIPE` to close access and remove bank operations, accounts, authorization and sync history, transfer answers, and typed current account balances. Income, charges, monthly settings and typed savings balances are kept. Linked records keep their amounts and dates. After reconnecting, confirm links and answer transfers again, and re-enter current account balances. If access closure cannot be confirmed or the database is unreachable, the command exits with an error without deleting the data.
+- Type `WIPE ALL` when you intend to permanently delete the entire `budget-poc` database volume, including typed budget data. Volume removal proceeds even if the command cannot contact the database or close every access.
+- Any other answer cancels the command.
+
+If any access remains open or the command cannot determine the count, revoke the access from the bank or Enable Banking. Open access lasts until it expires or is revoked.
 
 Remove the POC's Tailscale Serve rule using the ignored owner steps. Machine backups may still contain prior copies of the Docker data.
 

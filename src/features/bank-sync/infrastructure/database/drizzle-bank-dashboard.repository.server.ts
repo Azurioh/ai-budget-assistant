@@ -1,8 +1,8 @@
 import { count, desc, eq, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { TRANSACTIONS_PER_PAGE, type AccountObservations, type BankDashboardRepository } from '@/features/bank-sync/application/ports/bank-dashboard.repository'
-import { accounts, connections, syncRuns, transactions } from '@/features/bank-sync/infrastructure/database/bank-sync-schema.server'
-import { databaseOperation } from '@/features/bank-sync/infrastructure/database/database-operation.server'
+import { accounts, connections, syncRuns, transactions } from '@/shared/database/bank-sync-schema.server'
+import { databaseOperation } from '@/shared/database/database-operation.server'
 
 const FIRST_PAGE = 1
 const FULL_HISTORY_WINDOW_MS = 60 * 60 * 1000

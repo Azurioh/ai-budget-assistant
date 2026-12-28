@@ -1,5 +1,5 @@
 import type { FormEvent } from 'react'
-import type { AccountKind } from '@/features/bank-sync/application/ports/authorization.repository'
+import type { AccountKind } from '@/shared/domain/account-kind'
 import type { DashboardAccount, DashboardSyncRun } from '@/features/bank-sync/application/ports/bank-dashboard.repository'
 import { BankAccountObservations } from '@/features/bank-sync/presentation/bank-account-observations'
 import { bankErrorMessage } from '@/features/bank-sync/presentation/bank-dashboard-messages'

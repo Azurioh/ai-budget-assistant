@@ -5,5 +5,5 @@ requireTestDatabaseUrl()
 
 export default defineConfig({
   resolve: { tsconfigPaths: true },
-  test: { include: ['src/**/*.db.test.ts'] },
+  test: { include: ['src/**/*.db.test.ts'], fileParallelism: false },
 })
