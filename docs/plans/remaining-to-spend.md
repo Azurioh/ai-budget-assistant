@@ -1,6 +1,6 @@
 # Plan: remaining to spend, first V1 step
 
-Status: scope, design and decisions confirmed by the owner on 2026-12-28, except **D2**, which is pending, and the planner's choices marked **new** (N1 to N4). Nothing is implemented. Row 1 does not start before D2 is answered.
+Status: scope, design and every decision confirmed by the owner on 2026-12-28. Nothing is implemented.
 
 Goal: one French screen that says how much can still be spent this month, computed by code from hand-typed income, charges and savings, and from the synced bank operations.
 
@@ -12,19 +12,19 @@ The [public repository rules P1 to P5](poc-bank-sync.md#public-repository-rules)
 
 Agreed with the owner:
 
-- remaining = sure income − fixed charges − contributions on professional income already received − savings of the month − current spending, in integer cents. The effect of a contribution payment on this sum is D2;
+- remaining = sure income − fixed charges − contributions on professional income already received − savings of the month − current spending, in integer cents. A payment to URSSAF is not part of this sum;
 - probable and uncertain income is shown apart and never counted; sure income not yet received counts, and its unreceived part is shown;
 - default activity "prestations libérales (BNC)" with versement libératoire: 27.8 % + 0.2 % training = 28 %;
 - transfers between the owner's accounts are detected, not counted, and correctable; a transfer to savings is not an expense;
 - only the Vert theme, light and dark, following the device; the liquid-glass library, installed unchanged.
 
-Confirmed by the owner unless marked otherwise. The last column says what each decision touches.
+All confirmed by the owner. The last column says what each decision touches.
 
 | # | Decision | Touches |
 |---|---|---|
-| D1 | Contributions are reserved only on professional income already received. Sure income not yet received still counts in full, so its "pas encore reçu" line says that its contributions are not deducted yet, with the estimated amount. | rows 1 and 3 |
-| D2 | **Pending.** How a payment to URSSAF counts. The owner wants it shown as a mandatory expense, between an expense and the money set aside. The payment is recognised and shown on its own line; its effect on the total is one isolated function. | row 1, one function; its wording in row 3 |
-| D3 | Savings of the month are the larger of planned savings and savings actually moved. | row 1, one rule |
+| D1 | Contributions are deducted only on professional income already received. Sure income not yet received still counts in full, so its "pas encore reçu" line says that its contributions are not deducted yet, with the estimated amount. | rows 1 and 3 |
+| D2 | When professional income is received, a percentage of it is dedicated to URSSAF: that is the whole rule. A payment to URSSAF seen in the bank is recognised, shown as a mandatory payment made with the money already dedicated, and never deducted again. No reserve is tracked and no starting amount is typed. The owner can correct a wrong detection. | rows 1, 3 and 5 |
+| D3 | Savings of the month are the larger of planned savings and savings actually moved. | rows 1, 3 and 4 |
 | D4 | Bank credits never raise the total by themselves; only typed income does. An unlinked credit can be marked as a refund, which lowers current spending. | rows 1 and 5 |
 | D5 | Current spending is every EUR debit of both current accounts, pending ones included, except those linked to a charge or treated as a transfer, savings or a contribution payment. Other currencies are shown but not counted, with a notice. | row 1, one rule |
 | D6 | Links are suggested, then confirmed with one tap. One operation per income or charge. The bank amount then replaces the typed one. | rows 1, 3 and 4 |
@@ -37,15 +37,10 @@ Confirmed by the owner unless marked otherwise. The last column says what each d
 | D13 | Each current account has a balance typed by the owner, with the moment it was typed. The app updates it with the operations synced since, and the owner can correct it at any time. It is information in Comptes, never part of the remaining amount. No balance is requested from the bank. | rows 1 and 5 |
 | D14 | Additions to the mock-up: expected date and "reçu" in the income dialog; the same add, edit, delete and undo for charges and savings accounts; an exact amount field beside the 0 to 500 € savings slider. The bank page moves to Comptes. The chosen view is kept per device in a cookie, so the server renders the right one. | rows 2 to 5 |
 | D15 | liquid-glass is excluded from lint, and `noUncheckedIndexedAccess` is off for screens only. See "UI library". | row 2 |
-
-**New**, chosen by the planner from the owner's answers and waiting for confirmation:
-
-| # | Choice | Alternative |
-|---|---|---|
-| N1 | An answer about a transfer is reused as a suggestion: the next operation with the same label shows the previous answer, confirmed with one tap. | Apply it automatically, with a way to correct it. |
-| N2 | An operation awaiting an answer counts as spending, so the remaining amount can be too low but never too high. | Leave it out until answered. |
-| N3 | Typing a current account balance syncs that account first. Operations that may already be in the typed balance are listed for checking. See "Current account balance". | None found that needs no check: the bank gives dates without times. |
-| N4 | Money moved back from savings reduces "savings actually moved", but never below the planned amount. | Count only money moved to savings. |
+| N1 | An answer about a transfer is reused as a suggestion: the next operation with the same label shows the previous answer, confirmed with one tap. | rows 1 and 5 |
+| N2 | An operation awaiting an answer counts as spending, so the remaining amount can be too low but never too high. | row 1, one rule |
+| N3 | Typing a current account balance syncs that account first. Operations that may already be in the typed balance are listed for checking. See "Current account balance". | rows 1 and 5 |
+| N4 | Money moved back from savings reduces "savings actually moved", but never below the planned amount. | row 1, one rule |
 
 ## Calculation
 
@@ -53,7 +48,7 @@ Pure functions in `src/features/budget/domain/`, with no clock, database or fram
 
 **Month.** "Today" and the month come from the server clock in `Europe/Paris`, never from the browser. An income belongs to the month of its expected date, even if received later. An operation belongs to the month of its `effective_date`. A charge belongs to the month it is stored in; day 31 becomes the last day of a shorter month.
 
-**Contributions.** `round(received professional income × rate / 10 000)`, computed once on the total, with the rate in hundredths of a percent, half a cent rounded up. Received means marked received, by a link or by hand. The estimate shown for unreceived income is the same calculation on all sure professional income, minus the amount already reserved, so the two always add up. Marking an income received therefore lowers the remaining amount; the confirmation message says how much was set aside.
+**Contributions.** `round(received professional income × rate / 10 000)`, computed once on the total, with the rate in hundredths of a percent, half a cent rounded up. Received means marked received, by a link or by hand. The estimate shown for unreceived income is the same calculation on all sure professional income, minus the amount already deducted, so the two always add up. Marking an income received therefore lowers the remaining amount; the confirmation message says how much was set aside.
 
 The rate is the activity's rate (with or without versement libératoire) plus training. Rates valid from 2026-01-01, checked on 2026-12-28:
 
@@ -66,7 +61,7 @@ The rate is the activity's rate (with or without versement libératoire) plus tr
 
 Sources: service-public.gouv.fr, pages [F36232](https://entreprendre.service-public.gouv.fr/vosdroits/F36232) and [F23459](https://entreprendre.service-public.gouv.fr/vosdroits/F23459). For a 2027 month the screen shows "Taux 2026, à confirmer pour 2027".
 
-**Contribution payment (D2, pending).** One pure function, `contributionPaymentDeduction`, takes the contributions reserved this month and the URSSAF payments of the month, and returns the amount to deduct for those payments. It alone decides their effect: nothing, all, or the part above the reserve. Treatments, storage and screens do not depend on the answer. Payments never enter current spending; they have their own line. Its rule and tests are written once the owner has answered.
+**Payment to URSSAF (D2).** It has no effect on the remaining amount, whatever its size and whatever was deducted this month. It is not current spending and is not on the curve. The screens list it with its date and amount under the contributions, outside the running total.
 
 **Savings of the month.** `max(planned, moved)`, where moved is the month's debits answered as savings minus the credits answered as savings. The line shows both amounts when more than planned was moved.
 
@@ -74,12 +69,12 @@ Sources: service-public.gouv.fr, pages [F36232](https://entreprendre.service-pub
 
 1. linked to a charge or an income: not in current spending, whatever the month of the operation;
 2. answered or corrected by the owner: the chosen treatment;
-3. debit whose label contains the word `URSSAF`: contribution payment;
+3. debit whose label contains the word `URSSAF`: contribution payment, not counted;
 4. debit on one synced account and credit of the same EUR amount on another, at most 3 days apart: internal transfer. Card payments, recognised by the words `CB`, `CARTE` or `CARD`, are excluded. Each operation pairs at most once, nearest date first, then by id, so the result is stable;
 5. debit that looks like a transfer: awaiting an answer, and counted as spending meanwhile (N2). It looks like a transfer when it is not a card payment and its label contains the word `VIR`, `VIRT`, `VIREMENT`, `LIVRET`, `LDD`, `LDDS`, `LEP`, `PEL`, `CEL` or `EPARGNE`, or the whole name of a savings account of at least 3 letters. Case and accents are ignored and words must match whole;
 6. any other debit: spending. Any other credit: not counted, and no question is asked.
 
-The owner can set a debit to spending, own account, savings or contribution payment, and a credit to refund, own account, savings or not counted. Savings always names a savings account. "Automatic" removes the choice. An operation the owner has set leaves pairing, so its former partner is evaluated again. A refund is subtracted from current spending. A linked operation must be unlinked before it can be changed.
+The owner can set a debit to spending, own account, savings or contribution payment, and a credit to refund, own account, savings or not counted. Savings always names a savings account. "Automatic" removes the choice. An operation the owner has set leaves pairing, so its former partner is evaluated again. A refund is subtracted from current spending. A linked operation must be unlinked before it can be changed. A contribution payment cannot be linked to a charge, which would deduct it again; if the detection is wrong, the owner corrects it first.
 
 The bank's exact label wording is not known. A transfer whose label has none of these words is counted as spending without a question; the owner can still correct it.
 
@@ -87,7 +82,7 @@ The bank's exact label wording is not known. A transfer whose label has none of 
 
 **Reusing an answer (N1).** The key is the account, the direction and the simplified label: capitals, no accents, no word containing a digit, single spaces. The suggestion is the most recent answer with the same key. It is found by reading past answers, so there is nothing more to store. If the simplified label holds only words from the list in rule 5 or `SEPA`, it is too general and nothing is suggested. Without a past answer, a savings account whose whole name is in the label is suggested. A deleted savings account is never suggested.
 
-**Links.** A suggestion needs an unlinked, booked EUR operation in the right direction with the same amount: for an income, on the same kind of account and within 10 days of the expected date; for a charge, within 5 days of its day. Operations set by the owner, contribution payments and paired transfers are not suggested; those awaiting an answer are. Each operation is suggested at most once, nearest date first. By hand, the owner can pick any unlinked booked EUR operation in the right direction, from 10 days before the month to today; an income also requires the same kind of account.
+**Links.** A suggestion needs an unlinked, booked EUR operation in the right direction with the same amount: for an income, on the same kind of account and within 10 days of the expected date; for a charge, within 5 days of its day. Operations set by the owner, contribution payments and paired transfers are not suggested; those awaiting an answer are. Each operation is suggested at most once, nearest date first. By hand, the owner can pick any unlinked booked EUR operation in the right direction, contribution payments excepted, from 10 days before the month to today; an income also requires the same kind of account.
 
 - Linking sets the amount to the bank amount and the received or paid date to the operation date. An income also becomes sure. The amount stays locked until unlinking.
 - "Reçu" or "payée" can be set by hand, without a link, for money that does not pass through the synced accounts.
@@ -112,6 +107,50 @@ Consequences:
 - An operation first seen after the reference sync but dated more than 30 days before the typed day is not applied. It comes from a longer history after a reconnection.
 
 One doubt cannot be removed: an operation booked between the reference sync and the reading of the bank's balance, or a bank feed that lags behind the bank's own screen. So any operation received later but dated on or before the typed day is listed under the balance: "Vérifie ton solde", with each amount and whether it was applied. Correcting the balance sets a new reference and clears the list. If the sync fails, the balance can still be typed, with a notice that later operations may need checking. An account that has never synced has no balance yet.
+
+### Worked examples
+
+Invented figures, to be used as tests. The month is October 2026, today is the 14th, and the rate is 28 %.
+
+Typed: professional income of 1 500.00 € received and 600.00 € sure but not received; personal income of 200.00 € received; probable income of 480.00 €; charges of 640.00 € (paid and linked) and 35.98 € (upcoming); planned savings of 200.00 €.
+
+Bank operations of the month:
+
+| Operation | Amount | Treatment | In spending |
+|---|---|---|---|
+| Card purchase | −45.60 € | spending | 45.60 € |
+| Card purchase, pending | −12.40 € | spending | 12.40 € |
+| Transfer, not yet answered | −80.00 € | awaiting an answer | 80.00 € |
+| Refund, marked by the owner | +15.60 € | refund | −15.60 € |
+| Rent | −640.00 € | linked to the charge | 0 |
+| Payment to URSSAF | −310.00 € | contribution payment | 0 |
+| Professional to personal, both sides | −900.00 € and +900.00 € | internal transfer | 0 |
+| Transfer answered as savings | −150.00 € | savings | 0 |
+| Three income credits | +1 500.00 €, +200.00 €, +75.00 € | two linked, one not counted | 0 |
+
+| Line | Calculation | Amount | Left |
+|---|---|---|---|
+| Sure income | 1 500.00 + 600.00 + 200.00 | 2 300.00 € | 2 300.00 € |
+| Fixed charges | 640.00 + 35.98 | −675.98 € | 1 624.02 € |
+| Contributions | 28 % of 1 500.00 | −420.00 € | 1 204.02 € |
+| Savings | larger of 200.00 and 150.00 | −200.00 € | 1 004.02 € |
+| Current spending | 45.60 + 12.40 + 80.00 − 15.60 | −122.40 € | **881.62 €** |
+
+Also shown: 600.00 € not yet received, with an estimated 168.00 € of contributions not deducted yet; 480.00 € probable, not counted; 310.00 € paid to URSSAF, outside the total. Per day: 881.62 / 18 days, so 48 €. The curve starts at 1 004.02 € and ends today at 881.62 €.
+
+One change at a time, starting from this example:
+
+| Change | Effect | Remaining |
+|---|---|---|
+| The 600.00 € arrives | contributions become 588.00 € | 713.62 € |
+| No payment to URSSAF, or one of 900.00 € | none | 881.62 € |
+| The 310.00 € is corrected to a real expense | spending becomes 432.40 € | 571.62 € |
+| The 80.00 € is answered as savings | moved 230.00 €, spending 42.40 € | 931.62 € |
+| The same, then 100.00 € comes back from savings | moved 130.00 €, so 200.00 € is deducted | 961.62 € |
+
+Rounding: 333.35 € at 28 % gives 93.34 €. 2.50 € at 25.8 % is 64.5 cents, so 0.65 €.
+
+Current account balance: 1 000.00 € is typed on the 14th. The next sync brings, for the first time, a booked card purchase of 45.60 € dated the 14th, a booked credit of 200.00 € dated the 15th and a pending purchase of 12.40 €. The balance shown is 1 154.40 €, with 12.40 € pending beside it and the 45.60 € purchase listed for checking.
 
 ## Storage
 
@@ -187,23 +226,23 @@ git log -p --format= origin/main..HEAD | grep -cFi -f .pipeline-reports/private-
 ### Row 1: calculation, storage and wipe
 
 1. **Objective**: the month can be read and every typed value saved through tested server functions, and the wipe command no longer deletes typed data silently.
-2. **Limits**: first row, after the answer to D2, which is copied into "Calculation" first. No screen. The migration is generated and reviewed with the `db-migration-safety` skill, never applied by the worker. No new dependency.
+2. **Limits**: first row. No screen. The migration is generated and reviewed with the `db-migration-safety` skill, never applied by the worker. No new dependency.
 3. **Files**: `src/features/budget/domain/**`, `src/features/budget/application/**`, `src/features/budget/infrastructure/**`, `src/features/budget/presentation/server/**` (all new); `src/shared/database/**` (modified, receives the bank tables, the new tables and the storage error helper); `src/shared/domain/account-kind.ts` (new); `src/shared/providers/**` (modified, Paris date); `src/features/bank-sync/**` (modified: moved imports, wipe use case, bank data deletion); `drizzle.config.ts`, `vitest.db.config.ts`, `scripts/poc-wipe.ts`, `docs/poc-runbook.md` (modified); `drizzle/**` (new migration, `0000` files unchanged).
 4. **Branch**: `feat/budget-calculation`
 5. **Verify**: **V** and **P**. `pnpm db:generate` leaves `drizzle/` unchanged. `git diff origin/main -- drizzle/0000_amazing_kree.sql drizzle/meta/0000_snapshot.json` is empty. `git grep -nE 'features/bank-sync' -- src/features/budget` and `git grep -nE 'features/budget' -- src/features/bank-sync` find nothing. `pnpm test:db` runs in CI only.
 6. **Acceptance**:
    - Migration: only new types, tables, indexes and constraints. No `DROP`, no `ALTER` of an existing table, no change to an existing row.
-   - Calculation, checked by hand in the test: an example with every part; no data; a negative result; probable and uncertain income ignored; unreceived sure income counted and reported; contributions for each activity with and without versement libératoire, on received income only; reserve plus estimate equal to the calculation on all sure professional income; half-cent rounding.
+   - Calculation: every figure of "Worked examples" is a test; no data; a negative result; probable and uncertain income ignored; unreceived sure income counted and reported; contributions for each activity with and without versement libératoire, on received income only; amount deducted plus estimate equal to the calculation on all sure professional income; half-cent rounding.
    - Months: 31 December at 23:30 UTC is January in Paris; the two daylight saving changes; February with a charge on day 31; the last day of the month.
    - Savings: planned above moved, moved above planned, money moved back, more moved back than out.
-   - Contribution payments: the rule given for D2, tested through `contributionPaymentDeduction` alone, then in the full calculation. Payments are never in current spending.
+   - Payments to URSSAF: the remaining amount, spending and curve are the same with none, one or several, larger or smaller than the contributions deducted, pending or booked; a corrected one counts as spending; `VIR URSSAF` raises no question; linking one to a charge is refused.
    - Treatments: each rule and its order; two identical transfers; a pair across a month boundary; 3 and 4 days apart; a card payment equal to a credit on the other account; a pair where one side was corrected; a label containing a listed word inside another word; another currency.
    - A charge linked to a debit is counted once. A debit linked to next month's charge leaves this month's spending. A refund lowers spending.
    - Suggestions: same amount with two candidates, one operation wanted by two charges, and none for pending, linked or non-EUR operations.
    - Questions: a transfer awaiting an answer counts as spending and in the number shown; each answer; the same label with another date or reference gives the previous answer as a suggestion; a general label such as `VIR SEPA` gives none; the latest of two different answers wins; a deleted savings account is not suggested.
    - Current account balance: same-day operations before and after the reference sync; a late operation; a pending one that books; an old one found by a longer history; a debit and a credit; another currency; a correction; a negative balance; the list to check. A sync that ends while the dialog is open does not hide its operations.
    - The sum of the curve's days equals current spending, and today's point equals the remaining amount.
-   - Server functions validate everything: whole cents from 1 to 1 000 000 000 (0 allowed for savings balances and planned savings, and negative values for current account balances), real dates, names of 1 to 120 characters, known values only. An answer naming an unknown or deleted savings account is refused, as is a balance with a reference sync that is not a successful sync of that account. Linking is refused for an unknown, pending, non-EUR, wrong-direction, already linked or, for an income, wrong-account operation. Refusals are known codes and write nothing.
+   - Server functions validate everything: whole cents from 1 to 1 000 000 000 (0 allowed for savings balances and planned savings, and negative values for current account balances), real dates, names of 1 to 120 characters, known values only. An answer naming an unknown or deleted savings account is refused, as is a balance with a reference sync that is not a successful sync of that account. Linking is refused for an unknown, pending, non-EUR, wrong-direction, already linked or contribution payment operation, and for an income on the wrong account. Refusals are known codes and write nothing.
    - Writes are `POST` under the existing owner and CSRF checks. Logs contain no name, label or amount: a test provokes a database error with an invented label and finds it neither in the console nor in the response.
    - Database tests, in CI: applying `0000`, adding invented bank rows, then applying the new migration keeps every row unchanged; two simultaneous first reads of a month copy the charges once; a skipped month copies from the latest one; undoing a delete restores the same id and link; creating a savings account with its answer saves both or neither; a sync replacing pending rows leaves links and answers intact; the bank wipe empties the bank tables and keeps typed data with its amounts and dates. Database test files run one at a time.
    - Wipe: `WIPE`, `WIPE ALL`, any other answer, a failed closing, and an unreachable database behave as described in "Storage". Tests use fake runners. The runbook says when to use each answer.
@@ -238,10 +277,10 @@ git log -p --format= origin/main..HEAD | grep -cFi -f .pipeline-reports/private-
 4. **Branch**: `feat/month-and-income`
 5. **Verify**: **V** and **P**; visual check, compared with the mock-up.
 6. **Acceptance**:
-   - Relevé, Rythme and Revenus match the mock-up's Vert look in layout, order and wording, apart from D1 to D3, D14 and the per-day rule. The preview strip and invented month are absent.
+   - Relevé, Rythme and Revenus match the mock-up's Vert look in layout, order and wording, apart from the effects of D1 to D3 and D14, and the per-day rule. The preview strip and invented month are absent.
    - Relevé lists each part with its running total, and its last line equals the headline to the cent. Rythme shows the curve, the even pace and the lead or delay; a text alternative gives the same figures.
    - The sure income line gives the part not yet received and says that its contributions, with the estimated amount, are not deducted yet. The note is absent when nothing is missing or the missing part is personal income. Marking an income received tells how much was set aside.
-   - A URSSAF payment appears on its own line, worded as a mandatory expense and according to D2. The line is absent when there is none.
+   - A payment to URSSAF appears under the contributions as "Payé à l'URSSAF, avec l'argent déjà mis de côté", with its date and amount. The running total does not include it. The line is absent when there is none.
    - The switch remembers the last view after a reload, with no flash of the other one. An invalid cookie value gives Relevé.
    - Income can be added, edited, marked received, linked, unlinked and deleted, each with "Annuler". The remaining amount is refreshed from the server after each action.
    - Amounts accept `450`, `450,5`, `450.50` and `1 450,50`; `12,345`, `-5`, `abc` and an empty field show a message and save nothing. A failed save keeps the dialog open with what was typed.
@@ -278,7 +317,7 @@ git log -p --format= origin/main..HEAD | grep -cFi -f .pipeline-reports/private-
    - Comptes shows, in order: current accounts with their balance and last sync, savings accounts with "Saisi le" and their total, this month's operations with how each is counted, then the existing full history with its filter and pages.
    - The number of operations awaiting an answer is visible on Mois and in Comptes, and leads to them. It disappears at zero.
    - Each question can be answered with an existing savings account, a new one, another own account or a real expense, with "Annuler". A reused answer is shown as a suggestion and confirmed with one tap; another answer stays possible. The remaining amount follows.
-   - Every other booked, unlinked operation of the month can be corrected in two taps, with "Annuler" and a way back to automatic. Pending and linked operations say why they cannot be changed.
+   - Every other booked, unlinked operation of the month can be corrected in two taps, with "Annuler" and a way back to automatic. Pending and linked operations say why they cannot be changed. A payment to URSSAF is labelled "Cotisations, déjà mises de côté" and can be corrected the same way.
    - A current account balance can be typed and corrected at any time, negative included, with "Annuler". The screen shows the updated balance, the typed amount and its date and time, pending operations apart, and the operations to check. It never changes the remaining amount.
    - Typing a balance starts the sync first and shows its progress. A failed sync does not prevent typing.
    - Savings accounts can be added, edited and deleted with "Annuler", and their balances are never part of the remaining amount.
@@ -293,6 +332,7 @@ git log -p --format= origin/main..HEAD | grep -cFi -f .pipeline-reports/private-
 - Two unrelated operations of the same amount on both accounts within 3 days can look like a transfer. That hides a real expense until corrected, so Comptes labels each detected transfer.
 - A displayed current account balance is as good as the last typed one: if the bank rewrites a label, an operation can appear twice and be applied twice. Correcting the balance fixes it.
 - Savings balances do not follow the transfers answered as savings; the owner updates them.
+- A payment to URSSAF must not also be typed as a fixed charge: that would deduct it again.
 - An income paid in several parts must be entered as several incomes.
 - Unspent money is not carried over to the next month.
 
