@@ -102,14 +102,21 @@ describe('owner access on the production server', () => {
     }
   })
 
-  it.each(['', '?account=95b23108-9863-42d2-baa5-95e3d3dd0ed0&page=2'])(
-    'redirects the old dashboard to Comptes with search "%s"',
-    async (search) => {
-      const response = await request({ path: `/${search}`, login: OWNER_LOGIN, redirect: 'manual' })
-      expect(response.status).toBe(307)
-      expect(response.headers.get('Location')).toBe(`/comptes${search}`)
-    },
-  )
+  it('serves Mois at the root for the owner', async () => {
+    const response = await request({ path: '/', login: OWNER_LOGIN, redirect: 'manual' })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Location')).toBeNull()
+    const html = await response.text()
+    expect(html).toContain('<h1>Budget indisponible</h1>')
+    expect(html).not.toMatch(/ECONNREFUSED|unreachable_test|postgresql:\/\//)
+  })
+
+  it('redirects a legacy account bookmark to Comptes with its search', async () => {
+    const search = '?account=95b23108-9863-42d2-baa5-95e3d3dd0ed0&page=2'
+    const response = await request({ path: `/${search}`, login: OWNER_LOGIN, redirect: 'manual' })
+    expect(response.status).toBe(307)
+    expect(response.headers.get('Location')).toBe(`/comptes${search}`)
+  })
 
   it('serves the page and its stylesheet only to the owner', async () => {
     const response = await request({ path: '/comptes', login: OWNER_LOGIN.toUpperCase() })

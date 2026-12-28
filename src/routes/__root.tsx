@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { createRootRoute, HeadContent, Scripts } from '@tanstack/react-router'
+import { createRootRoute, HeadContent, lazyRouteComponent, Scripts } from '@tanstack/react-router'
 import stylesheet from '@/styles.css?url'
 
 const APP_TITLE = 'Assistant budget'
@@ -17,6 +17,7 @@ export const Route = createRootRoute({
       { rel: 'icon', href: 'data:,' },
     ],
   }),
+  component: lazyRouteComponent(() => import('@/features/budget/presentation/budget-navigation'), 'BudgetNavigation'),
   shellComponent: RootDocument,
 })
 
