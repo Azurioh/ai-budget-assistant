@@ -52,6 +52,7 @@ test('allows negative balance entry after failed sync and returns focus on cance
   await page.goto('/comptes')
   const professional = page.locator('article.account').filter({ has: page.getByRole('heading', { name: /Compte professionnel/ }) })
   const open = professional.getByRole('button', { name: 'Saisir le solde' })
+    .or(page.getByRole('button', { name: /^Saisir le solde · Compte professionnel/ }))
   const dialog = page.getByRole('dialog')
   await open.click()
   await expect(dialog.getByText(/La synchronisation a échoué/)).toBeVisible()
@@ -68,10 +69,13 @@ test('allows negative balance entry after failed sync and returns focus on cance
   expect(rows).toEqual([{ balance_cents: -3219 }])
 })
 
-test('can unlink a historical income in its account card and then change the account type', async ({ page, app }) => {
+test('can unlink a historical income in its account access details and then change the account type', async ({ page, app }) => {
   const { pro } = await seedMonth(app.pool)
   await page.goto('/comptes')
-  const card = page.locator('article.account').filter({ hasText: '0123' })
+  const card = page.locator('.bank-account-details').filter({ hasText: '0123' })
+  if (await card.getByLabel('Type de compte').isHidden()) {
+    await card.locator('summary').click()
+  }
   await card.getByLabel('Type de compte').selectOption('personal')
   await card.getByRole('button', { name: 'Enregistrer le type' }).click()
   await expect(page.getByText(/Délie d’abord les revenus/)).toBeVisible()
@@ -82,7 +86,7 @@ test('can unlink a historical income in its account card and then change the acc
   expect(rows).toEqual([{ amount_cents: 70000, transaction_id: null }])
   await card.getByLabel(/Type de compte/).selectOption('personal')
   await card.getByRole('button', { name: 'Enregistrer le type' }).click()
-  await expect(card.getByRole('heading', { name: /Compte personnel/ })).toBeVisible()
+  await expect(card.locator('summary').filter({ hasText: /Compte personnel/ })).toBeVisible()
   const { rows: accounts } = await app.pool.query('SELECT kind FROM accounts WHERE id = $1', [pro])
   expect(accounts).toEqual([{ kind: 'personal' }])
 })

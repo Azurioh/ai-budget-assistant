@@ -10,25 +10,27 @@ export function BudgetNotices({ budget, showMatches }: { budget: BudgetDisplay; 
   const { contributions, otherCurrencyCount, plannedSavingsCents } = calculation
   const incomeMatches = links.filter(({ kind }) => kind === 'income').length
   const chargeMatches = links.length - incomeMatches
+  const hasActions = showMatches && (budget.questionCount > 0 || incomeMatches > 0 || chargeMatches > 0)
   return (
     <div className="budget-notices">
-      {incomes.length === 0 && operations.length === 0 && charges.length === 0 && plannedSavingsCents === 0 &&
+      {!showMatches && incomes.length === 0 && operations.length === 0 && charges.length === 0 && plannedSavingsCents === 0 &&
         <p>Ton mois est vide. Ajoute un revenu pour commencer.</p>}
       {contributions.rateNeedsConfirmation &&
         <p>Taux {contributions.rateYear}, à confirmer pour {contributions.applicableYear}</p>}
       {otherCurrencyCount > 0 &&
         <p>{operationCountLabel(otherCurrencyCount)} en devise étrangère hors calcul.</p>}
-      {showMatches && budget.questionCount > 0 && <p>
-        <Link className="budget-inline-link account-question-link" to="/comptes" search={{ page: 1 }} hash="virements-a-classer">
-          {operationCountLabel(budget.questionCount)} à classer
-        </Link>
-      </p>}
-      {showMatches && incomeMatches > 0 && <p>
-        <Link className="budget-inline-link" to="/revenus">Revenus à confirmer ({incomeMatches})</Link>
-      </p>}
-      {showMatches && chargeMatches > 0 && <p>
-        <Link className="budget-inline-link" to="/charges">Charges à confirmer ({chargeMatches})</Link>
-      </p>}
+      {hasActions && <section className="budget-tasks" aria-label="À faire">
+        <h2>À faire</h2>
+        <ul className="amount-list">
+          {budget.questionCount > 0 && <li>
+            <Link className="budget-inline-link account-question-link" to="/comptes" search={{ page: 1 }} hash="virements-a-classer">
+              {operationCountLabel(budget.questionCount)} à classer
+            </Link>
+          </li>}
+          {incomeMatches > 0 && <li><Link className="budget-inline-link" to="/revenus">Revenus à confirmer ({incomeMatches})</Link></li>}
+          {chargeMatches > 0 && <li><Link className="budget-inline-link" to="/charges">Charges à confirmer ({chargeMatches})</Link></li>}
+        </ul>
+      </section>}
     </div>
   )
 }

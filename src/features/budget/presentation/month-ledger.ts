@@ -5,6 +5,18 @@ type Line = { id: string; name: string; note: string; cents: number }
 type Part = { id: string; name: string; note: string; cents: number; lines: Line[] }
 
 /** @param budget The protected month data.
+ * @returns Whether there is a record or amount to explain in the month breakdown.
+ */
+export function hasLedgerEntries({ calculation, charges, incomes, operations }: BudgetDisplay) {
+  return incomes.some(({ certainty }) => certainty === 'sure')
+    || charges.length > 0
+    || calculation.savingsCents !== 0
+    || calculation.contributionPayments.length > 0
+    || operations.some(({ currency, treatment }) =>
+      currency === 'EUR' && ['spending', 'awaiting-answer', 'refund'].includes(treatment))
+}
+
+/** @param budget The protected month data.
  * @returns The four deductions with their details, in calculation order.
  */
 export function ledgerParts(budget: BudgetDisplay): Part[] {

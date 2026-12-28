@@ -45,7 +45,7 @@ test('all visible links and navigation tabs have at least 44 px of height on all
 
 test('shows useful empty copy and recovers a failed read by retrying', async ({ page, app }) => {
   await page.goto('/')
-  await expect(page.getByText('Ton mois est vide. Ajoute un revenu pour commencer.')).toBeVisible()
+  await expect(page.getByText('Aucun montant n’entre encore dans le calcul.')).toBeVisible()
   await app.pool.query('ALTER TABLE budget_months RENAME TO unavailable_budget_months')
   try {
     await page.goto('/charges')
@@ -96,7 +96,7 @@ test('draws actual spending and a zero line without a regular pace', async ({ pa
   await expect(curve.locator('path[stroke="var(--chart-pace)"]')).toHaveCount(0)
   const add = page.getByRole('button', { name: 'Ajouter un revenu' })
   await expect(add).toBeVisible()
-  expect((await add.boundingBox()).y - await bottom(page.locator('.chart-amount'))).toBeGreaterThanOrEqual(13)
+  expect((await add.boundingBox()).y - await bottom(page.locator('.month-hero .page-amount'))).toBeGreaterThanOrEqual(13)
   await expect(page.getByText('Rien de prévu d’ici la fin du mois.')).toBeVisible()
   await expect(page.getByText('Aucun revenu n’a encore été saisi.')).toBeVisible()
 })
@@ -106,7 +106,7 @@ test('aligns the ledger panels on a phone and balances both columns on a laptop'
   await page.goto('/')
   const ledger = page.getByRole('region', { name: 'Détail du calcul' })
   const aside = page.locator('.month-aside')
-  const headings = page.locator('.month-releve h2')
+  const headings = page.locator('.month-ledger h2, .month-aside h2')
   if (page.viewportSize().width < 1024) {
     await expect(headings).toHaveText(['Le calcul', 'Pas encore compté', 'D’ici la fin du mois'])
     const panels = [ledger, aside.locator('section').first(), aside.locator('section').last()]
@@ -129,7 +129,8 @@ test('aligns the ledger panels on a phone and balances both columns on a laptop'
   await expectColumns(page.locator('.income-column').first(), page.locator('.income-column').last())
 
   await sectionControl(page, 'Charges').click()
-  await expect(page.locator('.charges-columns h2')).toHaveText([/^Charges fixes/, /^Épargne prévue/, /^Cotisations/])
+  await expect(page.locator('.charges-columns h2')).toHaveText([/^Charges fixes/, /^Cotisations/, /^Épargne prévue/])
+  await page.getByText('Modifier mes cotisations', { exact: true }).click()
   await expectColumns(page.locator('.charges-savings'), page.locator('.charges-contributions'))
 })
 

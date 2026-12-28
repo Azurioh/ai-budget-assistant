@@ -1,7 +1,6 @@
-import { useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
-import { GlassCard } from '@/components/liquid-glass/glass-card'
+import { useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { dayOf, daysInMonth, shiftDay } from '@/features/budget/domain/budget-calendar'
-import { dailyNote, dayLabel, euros, type BudgetDisplay } from '@/features/budget/presentation/budget-display'
+import { dayLabel, euros, type BudgetDisplay } from '@/features/budget/presentation/budget-display'
 
 const WIDTH = 390
 const HEIGHT = 340
@@ -9,10 +8,10 @@ const TOP = 34
 const FLOOR = 300
 const FIRST_DAY = 1
 
-/** @param props The monthly snapshot and the add-income action.
+/** @param props The monthly snapshot.
  * @returns The spending pace chart with equivalent text and keyboard controls.
  */
-export function MonthChart({ budget, addIncome }: { budget: BudgetDisplay; addIncome: ReactNode }) {
+export function MonthChart({ budget }: { budget: BudgetDisplay }) {
   const today = dayOf(budget.today)
   const { calculation, settings } = budget
   const [picked, setPicked] = useState<number | null>(null)
@@ -20,9 +19,8 @@ export function MonthChart({ budget, addIncome }: { budget: BudgetDisplay; addIn
   if (!hasEntries) {
     return (
       <section className="month-chart month-chart-empty">
-        <h1>Le rythme du mois</h1>
+        <h2>Le rythme du mois</h2>
         <p>Ton mois est vide. Ajoute un revenu pour commencer.</p>
-        <div className="month-under-actions">{addIncome}</div>
       </section>
     )
   }
@@ -75,16 +73,15 @@ export function MonthChart({ budget, addIncome }: { budget: BudgetDisplay; addIn
   }
 
   return (
-    <section className="month-chart">
-      <h1>{calculation.remainingCents < 0 ? 'Le budget du mois est dépassé' : (lead ?? 'Le rythme du mois')}</h1>
-      <p>{lead === null ? 'Ajoute un revenu sûr pour définir un rythme régulier.'
-        : calculation.remainingCents < 0 ? lead : 'par rapport à un mois dépensé à rythme régulier.'}</p>
-      <GlassCard className="chart-amount" live={false} role="group" aria-label="Reste à dépenser">
-        <span>{day === today ? 'Reste à dépenser' : `Il restait le ${dayLabel(shiftDay({ date: settings.month, days: day - 1 }))}`}</span>
+    <section className="panel month-chart">
+      <h2>Le rythme du mois</h2>
+      <p className="budget-subtle">{lead === null ? 'Ajoute un revenu sûr pour définir un rythme régulier.'
+        : `${lead} par rapport à un mois dépensé à rythme régulier.`}</p>
+      <p className="chart-reading">
+        {day === today ? 'Aujourd’hui' : dayLabel(shiftDay({ date: settings.month, days: day - 1 }))} ·{' '}
         <strong className="amount-number">{euros(balance)}</strong>
-        <small>{day === today ? dailyNote(calculation) : inspectedPace && `Rythme régulier : ${inspectedPace}`}</small>
-      </GlassCard>
-      {ideal === null && <div className="month-under-actions">{addIncome}</div>}
+        {inspectedPace && <small> · Rythme régulier : {inspectedPace}</small>}
+      </p>
       <div className="chart-plot" role="slider" tabIndex={0} aria-label="Jour du mois, rythme des dépenses"
         aria-valuemin={FIRST_DAY} aria-valuemax={today} aria-valuenow={day}
         aria-valuetext={`${dayLabel(shiftDay({ date: settings.month, days: day - 1 }))} : il reste ${euros(balance)}${inspectedPace === null ? '' : `, rythme régulier ${inspectedPace}`}`}
@@ -104,7 +101,6 @@ export function MonthChart({ budget, addIncome }: { budget: BudgetDisplay; addIn
         <span aria-hidden className="chart-tick chart-end">{lastDay}</span>
         {ideal !== null && <span aria-hidden className="chart-pace">Rythme régulier</span>}
       </div>
-      {ideal !== null && <div className="month-under-actions">{addIncome}</div>}
       <p className="sr-only">Budget au départ {euros(calculation.startCents)}. Aujourd’hui {euros(calculation.remainingCents)}.
         {ideal !== null && <> Rythme régulier aujourd’hui {euros(ideal)}. {lead}.</>}</p>
     </section>

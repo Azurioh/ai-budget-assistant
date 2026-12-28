@@ -1,3 +1,4 @@
+import { PageAmount } from '@/shared/ui/page-amount'
 import { useLaptopLayout } from '@/shared/ui/use-laptop-layout'
 import type { MouseEventHandler } from 'react'
 import { GlassButton } from '@/components/liquid-glass/glass-button'
@@ -29,12 +30,11 @@ export function IncomePage({ budget, add, open, report, pending }: {
   const suggested = new Set(budget.links.filter(({ kind }) => kind === 'income').map(({ recordId }) => recordId))
   const overview = (
     <div key="overview" className="income-overview">
-      <header className="income-heading">
-        <h1>Revenus</h1>
-        <p>{euros(calculation.sureCents)} sûrs · {monthLabel(budget.settings.month)}, {sureIncomeNote(calculation)}.</p>
+      <PageAmount title="Revenus" amount={euros(calculation.sureCents)}>
+        <p>Revenus sûrs · {monthLabel(budget.settings.month)} · {sureIncomeNote(calculation)}</p>
         {estimate && <p>{estimate}</p>}
         <p>Reste à dépenser <strong className="amount-number">{euros(calculation.remainingCents)}</strong></p>
-      </header>
+      </PageAmount>
       <AddIncomeButton onClick={add} />
       <BudgetNotices budget={budget} />
     </div>
@@ -42,16 +42,16 @@ export function IncomePage({ budget, add, open, report, pending }: {
   const [sure, probable, uncertain] = GROUPS.map(({ certainty, name, note, total }) => {
     const incomes = budget.incomes.filter((income) => income.certainty === certainty)
     return (
-      <section className="budget-block income-group" key={certainty}>
+      <section className={certainty === 'sure' && incomes.length > 0 ? 'panel budget-block income-group' : 'budget-block income-group'} key={certainty}>
         <h2>{name}<span className="amount-number">{euros(calculation[total])}</span></h2>
-        <p className="budget-subtle">{note}</p>
+        {incomes.length > 0 && <p className="budget-subtle section-note">{note}</p>}
         {incomes.length > 0
           ? <ul className="amount-list">{incomes.map((income) =>
             <AmountRow key={income.id} name={income.source} value={euros(income.amountCents)}
               note={<>{incomeDate(income)}, compte {income.accountKind === 'professional' ? 'pro' : 'perso'}
                 {suggested.has(income.id) && <><br />À confirmer</>}</>}
               onClick={(event) => { open({ event, income }) }} />)}</ul>
-          : <p className="budget-subtle">Aucun revenu ici. Ajoutes-en un ou change la certitude d’un autre.</p>}
+          : <p className="budget-subtle">Aucun revenu dans cette catégorie.</p>}
       </section>
     )
   })

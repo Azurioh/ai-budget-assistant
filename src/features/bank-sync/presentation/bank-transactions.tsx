@@ -39,7 +39,7 @@ export function BankTransactions(props: {
             </select>
           </label>
           {props.unavailable ?? (dashboard.transactions.length
-            ? <ul className="panel transactions">
+            ? <ul className="transactions">
                 {dashboard.transactions.map((transaction) => (
                   <li key={transaction.id}>
                     <span className="transaction-date">{bankDate(transaction.effectiveDate)}</span>

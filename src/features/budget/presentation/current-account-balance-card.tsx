@@ -9,14 +9,14 @@ const PARIS_INSTANT = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris
 /** @param props Current balance read and its sync and edit actions.
  * @returns The adjusted and typed balances with separate pending and doubtful operations.
  */
-export function CurrentAccountBalanceCard({ account, model, bankBusy }: {
+export function CurrentAccountBalanceCard({ account, model, primary, bankBusy }: {
   account: BudgetDisplay['currentAccounts'][number]
   model: ReturnType<typeof useAccountActions>
+  primary: boolean
   bankBusy: boolean
 }) {
   const { balance, saved } = account
   const syncing = model.syncing === account.id
-  const actionLabel = saved ? 'Corriger le solde' : 'Saisir le solde'
   return (
     <div className="current-balance">
       <p className="budget-subtle">{account.lastBookedSyncAt
@@ -26,10 +26,7 @@ export function CurrentAccountBalanceCard({ account, model, bankBusy }: {
         <p>Solde actualisé <strong className="amount-number">{euros(balance.displayedCents)}</strong></p>
         <p className="budget-subtle">Saisi le {PARIS_INSTANT.format(saved.typedAt)} · {euros(saved.balanceCents)}</p>
       </> : <p>Aucun solde saisi.</p>}
-      <GlassButton className="budget-action" type="button" aria-label={actionLabel} disabled={model.unavailable || bankBusy || model.pending || model.syncing !== null}
-        onClick={(event) => { void model.openBalance({ event, account }) }}>
-        {actionLabel}
-      </GlassButton>
+      {!primary && <BalanceAction account={account} model={model} bankBusy={bankBusy} primary={false} />}
       {syncing && <p role="status">Synchronisation avant la saisie du solde…</p>}
       {balance && balance.pending.length > 0 && <div>
         <h4>Opérations en attente</h4>
@@ -46,4 +43,21 @@ export function CurrentAccountBalanceCard({ account, model, bankBusy }: {
       </div>}
     </div>
   )
+}
+
+/** @param props Current balance, edit action and button emphasis.
+ * @returns The action for entering or correcting this account's balance.
+ */
+export function BalanceAction({ account, model, bankBusy, primary, accountName }: {
+  account: BudgetDisplay['currentAccounts'][number]
+  model: ReturnType<typeof useAccountActions>
+  bankBusy: boolean
+  primary: boolean
+  accountName?: string
+}) {
+  const action = account.saved ? 'Corriger le solde' : 'Saisir le solde'
+  const label = accountName ? `${action} · ${accountName}` : action
+  return <GlassButton className={primary ? 'budget-primary' : 'budget-action'} material={primary ? 'tinted' : 'clear'}
+    type="button" disabled={model.unavailable || bankBusy || model.pending || model.syncing !== null}
+    onClick={(event) => { void model.openBalance({ event, account }) }}>{label}</GlassButton>
 }

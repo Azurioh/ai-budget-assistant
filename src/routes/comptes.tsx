@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { euros } from '@/features/budget/presentation/budget-display'
 import { BudgetReadNotice } from '@/features/budget/presentation/budget-notices'
 import { useBudgetRead, readBudgetSnapshot } from '@/features/budget/presentation/use-budget-read'
 import { HistoricalIncomeLinks } from '@/features/budget/presentation/historical-income-links'
@@ -6,12 +7,13 @@ import { useParisDayRefresh } from '@/features/budget/presentation/use-paris-day
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { z } from 'zod'
 import { BankDashboardPage } from '@/features/bank-sync/presentation/bank-dashboard-page'
+import { bankAccountName } from '@/features/bank-sync/presentation/bank-display'
 import { useBankDashboard } from '@/features/bank-sync/presentation/use-bank-dashboard'
 import { getBankDashboard } from '@/features/bank-sync/presentation/server/bank-sync.functions'
 import { AccountDialog } from '@/features/budget/presentation/account-dialog'
 import { AccountFeedback } from '@/features/budget/presentation/account-feedback'
 import { MonthlyAccountOperations, SavingsAccounts } from '@/features/budget/presentation/account-sections'
-import { CurrentAccountBalanceCard } from '@/features/budget/presentation/current-account-balance-card'
+import { BalanceAction, CurrentAccountBalanceCard } from '@/features/budget/presentation/current-account-balance-card'
 import { getBudgetMonth, saveBudget } from '@/features/budget/presentation/server/budget.functions'
 import { useAccountActions } from '@/features/budget/presentation/use-account-actions'
 
@@ -55,19 +57,33 @@ function Comptes() {
   })
   const accounts = new Map(budget?.currentAccounts.map((account) => [account.id, account]))
 
+  const firstAccount = dashboard?.accounts[0]
+  const primaryAccount = firstAccount && accounts.get(firstAccount.id)
+  const typed = [...accounts.values()].flatMap(({ saved }) => saved ? [saved.balanceCents] : [])
+  const total = typed.length > 0 ? euros(typed.reduce((sum, cents) => sum + cents, 0)) : undefined
+  const totalNote = typed.length === 0
+    ? 'Saisis tes soldes pour voir le total de tes comptes courants.'
+    : typed.length < accounts.size
+      ? `Soldes saisis pour ${typed.length} compte${typed.length === 1 ? '' : 's'} sur ${accounts.size}.`
+      : 'Total des soldes saisis.'
+
   return (
     <BankDashboardPage
       {...bank}
       dashboard={dashboard}
+      amount={total}
+      amountNote={budget ? totalNote : undefined}
       bankReadFailed={!loaded.bank.result.ok}
       historyAvailable={historyAvailable}
       query={query}
       writesDisabled={unavailable || !loaded.bank.result.ok}
       authorizationNotice={query.typeConserve === 1 ? 'Le type du compte a été conservé. Pour le changer, délie d’abord les revenus liés à ce compte.' : undefined}
       setQuery={(search) => { void navigate({ search, resetScroll: false }) }}
-      balance={(id) => {
+      primaryBalance={firstAccount && primaryAccount && <BalanceAction account={primaryAccount} model={model} primary
+        accountName={bankAccountName(firstAccount)} bankBusy={bank.action !== null} />}
+      balance={(id, first) => {
         const account = accounts.get(id)
-        return account && <CurrentAccountBalanceCard account={account} model={model} bankBusy={bank.action !== null} />
+        return account && <CurrentAccountBalanceCard account={account} model={model} primary={first} bankBusy={bank.action !== null} />
       }}
       historicalLinks={(accountId) => budget && <HistoricalIncomeLinks accountId={accountId} budget={budget} model={model} />}
       savings={budget && <SavingsAccounts budget={budget} model={model} />}

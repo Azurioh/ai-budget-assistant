@@ -43,12 +43,11 @@ function LastSync({ run }: { run: DashboardSyncRun | null }) {
 /** @param props The account, mutation state and owner actions.
  * @returns Account identity, sync result, kind correction and observations.
  */
-export function BankAccountCard(props: {
+export function BankAccountDetails(props: {
   account: DashboardAccount
   busy: boolean
   saving: boolean
   syncing: boolean
-  balance?: ReactNode
   historicalLinks?: ReactNode
   notice?: string
   connect: (kind: AccountKind) => void
@@ -71,13 +70,8 @@ export function BankAccountCard(props: {
   }
 
   return (
-    <article className="panel account">
-      <div>
-        <h3>{bankAccountName(account)}</h3>
-      </div>
-      {props.balance}
       <details className="bank-account-details" open={showDetails || undefined}>
-        <summary>Synchronisation et accès bancaire</summary>
+        <summary>{bankAccountName(account)}</summary>
         <div className="section">
           <p>Expiration de l’accès : {bankDate(account.validUntil)}</p>
           {account.sharedConnection && <p>La connexion bancaire est partagée avec un autre compte.</p>}
@@ -102,6 +96,5 @@ export function BankAccountCard(props: {
           <BankAccountObservations account={account} />
         </div>
       </details>
-    </article>
   )
 }

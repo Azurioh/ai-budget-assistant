@@ -1,3 +1,4 @@
+import { PageAmount } from '@/shared/ui/page-amount'
 import { useLaptopLayout } from '@/shared/ui/use-laptop-layout'
 import { BudgetReadNotice } from '@/features/budget/presentation/budget-notices'
 import { useParisDayRefresh } from '@/features/budget/presentation/use-paris-day-refresh'
@@ -32,14 +33,19 @@ export function ChargesPage({ budget, refresh, unavailable = false }: {
   const suggested = new Set(budget.links.filter(({ kind }) => kind === 'charge').map(({ recordId }) => recordId))
 
   const heading = (
-    <header key="heading" className="charges-heading">
-      <h1>Charges</h1>
-      <p>{euros(reserved)} réservés ce mois-ci avant tes dépenses.</p>
-      {calculation.otherCurrencyCount > 0 && <p>{operationCountLabel(calculation.otherCurrencyCount)} en devise étrangère hors calcul.</p>}
-    </header>
+    <div key="heading" className="charges-heading">
+      <PageAmount title="Charges" amount={euros(reserved)}>
+        <p>Mis de côté ce mois-ci avant tes dépenses.</p>
+        {calculation.otherCurrencyCount > 0 && <p>{operationCountLabel(calculation.otherCurrencyCount)} en devise étrangère hors calcul.</p>}
+      </PageAmount>
+      <GlassButton type="button" className="budget-primary" material="tinted" disabled={pending || unavailable}
+        onClick={(event) => { open({ event, charge: 'new' }) }}>
+        <HugeiconsIcon icon={Add01Icon} size={20} aria-hidden="true" /> Ajouter une charge
+      </GlassButton>
+    </div>
   )
   const fixed = (
-    <section key="fixed" className="budget-block charges-fixed">
+    <section key="fixed" className={budget.charges.length > 0 ? 'panel budget-block charges-fixed' : 'budget-block charges-fixed'}>
       <h2>Charges fixes<span className="amount-number">{euros(calculation.chargesCents)}</span></h2>
       {budget.charges.length > 0
         ? <ul className="amount-list">{budget.charges.map((charge) =>
@@ -47,10 +53,6 @@ export function ChargesPage({ budget, refresh, unavailable = false }: {
             note={chargeNote({ charge, today: budget.today, suggested: suggested.has(charge.id) })}
             onClick={(event) => { open({ event, charge }) }} />)}</ul>
         : <p className="budget-subtle">Aucune charge fixe ce mois-ci. Ajoutes-en une pour commencer.</p>}
-      <GlassButton type="button" className="budget-primary charges-add" material="tinted" disabled={pending || unavailable}
-        onClick={(event) => { open({ event, charge: 'new' }) }}>
-        <HugeiconsIcon icon={Add01Icon} size={20} aria-hidden="true" /> Ajouter une charge
-      </GlassButton>
     </section>
   )
   const contributions = <div key="contributions" className="charges-contributions"><ContributionSettings budget={budget} model={model} /></div>
@@ -59,7 +61,7 @@ export function ChargesPage({ budget, refresh, unavailable = false }: {
     <main className="budget-screen budget-page charges-page" ref={screen} tabIndex={-1}>
       {!editing && readNotice}
       <div className="charges-columns">
-        {laptop ? [heading, fixed, savings, contributions] : [heading, contributions, savings, fixed]}
+        {laptop ? [heading, fixed, contributions, savings] : [heading, contributions, savings, fixed]}
       </div>
       {(notice || (!editing && error) || (!editing && pending)) && <div className="budget-feedback">
         {notice && <div className="budget-feedback-row">

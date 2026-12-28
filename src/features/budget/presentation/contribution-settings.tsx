@@ -85,37 +85,40 @@ export function ContributionSettings({ budget, model }: {
   return (
     <section className="budget-block">
       <h2>Cotisations<span className="amount-number">{euros(deductedCents)}</span></h2>
-      <div className="charges-panel">
-        <GlassSelect label="Ton activité" className="charges-activity" value={change?.field === 'activity' ? change.value : activity}
-          options={ACTIVITY_OPTIONS} disabled={disabled || change !== null} onValueChange={saveActivity} />
-        <Switch label="Versement libératoire" description="L’impôt est payé avec les cotisations."
-          color={VERT_TINT} checked={change?.field === 'incomeTaxIncluded' ? change.value : incomeTaxIncluded}
-          disabled={disabled || change !== null}
-          onChange={(checked) => { begin({ field: 'incomeTaxIncluded', value: checked }) }} />
-        {change && !disabled && <div>
-          {draft.confirmRequired && <BudgetDraftReview month={budget.version.month}
-            details={change.field === 'activity' ? ACTIVITY_LABELS[activity] : `Versement libératoire · ${incomeTaxIncluded ? 'Activé' : 'Désactivé'}`}
-            confirm={draft.confirm} />}
-          {draft.observed && <GlassButton type="button" className="budget-action" onClick={retry}>Enregistrer le réglage</GlassButton>}
-          <GlassButton type="button" className="budget-action" onClick={reset}>Annuler</GlassButton>
-        </div>}
-        <dl>
-          <div><dt>{incomeTaxIncluded ? 'Cotisations et impôt' : 'Cotisations'}</dt><dd>{rateLabel(socialBasisPoints)}</dd></div>
-          <div><dt>Formation professionnelle</dt><dd>{rateLabel(trainingBasisPoints)}</dd></div>
-          <div><dt>Taux total</dt><dd>{rateLabel(totalBasisPoints)}</dd></div>
-          <div><dt>Revenus pro déjà reçus</dt><dd>{euros(receivedCents)}</dd></div>
-        </dl>
-        <div className="charges-sources">
-          <small>Taux officiels {rateYear}, <a className="budget-inline-link" href={SOCIAL_SOURCE}>Service Public</a> · <a className="budget-inline-link" href={TAX_SOURCE}>Versement libératoire</a></small>
-          {rateNeedsConfirmation && <small>Taux {rateYear}, à confirmer pour {applicableYear}</small>}
+      <p className="budget-subtle">Taux total : {rateLabel(totalBasisPoints)}</p>
+      {rateNeedsConfirmation && <p className="budget-subtle">Taux {rateYear}, à confirmer pour {applicableYear}</p>}
+      <details className="contribution-details">
+        <summary>Modifier mes cotisations</summary>
+        <div className="charges-panel">
+          <GlassSelect label="Ton activité" className="charges-activity" value={change?.field === 'activity' ? change.value : activity}
+            options={ACTIVITY_OPTIONS} disabled={disabled || change !== null} onValueChange={saveActivity} />
+          <Switch label="Versement libératoire" description="L’impôt est payé avec les cotisations."
+            color={VERT_TINT} checked={change?.field === 'incomeTaxIncluded' ? change.value : incomeTaxIncluded}
+            disabled={disabled || change !== null}
+            onChange={(checked) => { begin({ field: 'incomeTaxIncluded', value: checked }) }} />
+          {change && !disabled && <div>
+            {draft.confirmRequired && <BudgetDraftReview month={budget.version.month}
+              details={change.field === 'activity' ? ACTIVITY_LABELS[activity] : `Versement libératoire · ${incomeTaxIncluded ? 'Activé' : 'Désactivé'}`}
+              confirm={draft.confirm} />}
+            {draft.observed && <GlassButton type="button" className="budget-action" onClick={retry}>Enregistrer le réglage</GlassButton>}
+            <GlassButton type="button" className="budget-action" onClick={reset}>Annuler</GlassButton>
+          </div>}
+          <dl>
+            <div><dt>{incomeTaxIncluded ? 'Cotisations et impôt' : 'Cotisations'}</dt><dd>{rateLabel(socialBasisPoints)}</dd></div>
+            <div><dt>Formation professionnelle</dt><dd>{rateLabel(trainingBasisPoints)}</dd></div>
+            <div><dt>Revenus pro déjà reçus</dt><dd>{euros(receivedCents)}</dd></div>
+          </dl>
+          <div className="charges-sources">
+            <small>Taux officiels {rateYear}, <a className="budget-inline-link" href={SOCIAL_SOURCE}>Service Public</a> · <a className="budget-inline-link" href={TAX_SOURCE}>Versement libératoire</a></small>
+          </div>
         </div>
-        {contributionPayments.length > 0 && <div>
-          <p>Payé à l’URSSAF, avec l’argent déjà mis de côté</p>
-          <ul className="amount-list">
-            {contributionPayments.map((payment) => <AmountRow key={payment.id} name={dayLabel(payment.effectiveOn)} value={euros(payment.amountCents)} />)}
-          </ul>
-        </div>}
-      </div>
+      </details>
+      {contributionPayments.length > 0 && <div>
+        <p>Payé à l’URSSAF, avec l’argent déjà mis de côté</p>
+        <ul className="amount-list">
+          {contributionPayments.map((payment) => <AmountRow key={payment.id} name={dayLabel(payment.effectiveOn)} value={euros(payment.amountCents)} />)}
+        </ul>
+      </div>}
     </section>
   )
 }

@@ -38,7 +38,10 @@ test('commits the slider on release and keeps an exact amount above its maximum'
 test('recalculates the contribution rate when the activity and tax setting change', async ({ page, app }) => {
   await seedMonth(app.pool)
   await page.goto('/charges')
-  const rate = page.locator('.charges-panel dl div').filter({ hasText: 'Taux total' })
+  const rate = page.getByText(/^Taux total :/)
+  await expect(rate).toBeVisible()
+  await expect(page.locator('.charges-activity')).toBeHidden()
+  await page.getByText('Modifier mes cotisations', { exact: true }).click()
   const initial = await rate.innerText()
   await page.locator('.charges-activity button').first().click()
   await page.getByRole('option', { name: 'Vente', exact: true }).click()
@@ -150,6 +153,7 @@ test('keeps a charge refusal when a later refresh matches the refused savings am
 test('requires review of a newer activity before retrying a refused rate change', async ({ page, app }) => {
   await seedMonth(app.pool)
   await page.goto('/charges')
+  await page.getByText('Modifier mes cotisations', { exact: true }).click()
   const activity = page.locator('.charges-activity button').first()
   await activity.click()
   await app.pool.query("UPDATE budget_months SET activity = 'cipav'")

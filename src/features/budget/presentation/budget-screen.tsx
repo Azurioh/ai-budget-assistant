@@ -1,11 +1,13 @@
-import { BudgetReadNotice } from '@/features/budget/presentation/budget-notices'
+import { PageAmount } from '@/shared/ui/page-amount'
+import { AddIncomeButton } from '@/features/budget/presentation/add-income-button'
+import { BudgetNotices, BudgetReadNotice } from '@/features/budget/presentation/budget-notices'
 import { useParisDayRefresh } from '@/features/budget/presentation/use-paris-day-refresh'
 import { useState, type MouseEvent } from 'react'
 import { GlassButton } from '@/components/liquid-glass/glass-button'
 import { GlassTabs } from '@/components/liquid-glass/glass-tabs'
 import { IncomeDialog } from '@/features/budget/presentation/income-dialog'
 import { IncomePage } from '@/features/budget/presentation/income-page'
-import { dayLabel, monthLabel, type BudgetDisplay } from '@/features/budget/presentation/budget-display'
+import { dailyNote, dayLabel, euros, monthLabel, type BudgetDisplay } from '@/features/budget/presentation/budget-display'
 import { MonthReleve } from '@/features/budget/presentation/month-releve'
 import { MonthRythme } from '@/features/budget/presentation/month-rythme'
 import { saveBudget } from '@/features/budget/presentation/server/budget.functions'
@@ -70,6 +72,21 @@ export function BudgetScreen(props: BudgetScreenProps) {
     void change({ command: { action: 'report-income', id }, message: 'Revenu reporté à aujourd’hui' })
   }
 
+  const overview = (
+    <div key="hero" className="month-hero">
+      <PageAmount title="Reste à dépenser" amount={euros(budget.calculation.remainingCents)}>
+        <p>{dailyNote(budget.calculation)}</p>
+      </PageAmount>
+      <AddIncomeButton onClick={add} />
+      <div className="month-bar">
+        <span>{monthLabel(budget.settings.month)} · {dayLabel(budget.today)}</span>
+        <GlassTabs aria-label="Vue du mois" className="budget-switch" size="lg" options={VIEW_OPTIONS} value={view}
+          onValueChange={(next) => { void switchView(next) }} />
+      </div>
+      <BudgetNotices budget={budget} showMatches />
+    </div>
+  )
+
   return (
     <main className="budget-screen" ref={screen} tabIndex={-1}>
       {!editing && readNotice}
@@ -85,15 +102,9 @@ export function BudgetScreen(props: BudgetScreenProps) {
       )}
       {props.page === 'income'
         ? <IncomePage budget={budget} add={add} open={open} report={report} pending={pending || unavailable} />
-        : <>
-          <div className="month-bar">
-            <span>{monthLabel(budget.settings.month)}</span>
-            <GlassTabs aria-label="Vue du mois" className="budget-switch" size="lg" options={VIEW_OPTIONS} value={view}
-              onValueChange={(next) => { void switchView(next) }} />
-            <span>{dayLabel(budget.today)}</span>
-          </div>
-          {view === 'releve' ? <MonthReleve budget={budget} add={add} open={open} /> : <MonthRythme budget={budget} add={add} open={open} />}
-        </>}
+        : view === 'releve'
+          ? <MonthReleve budget={budget} overview={overview} open={open} />
+          : <MonthRythme budget={budget} overview={overview} open={open} />}
       {editing && <IncomeDialog
         key={editing === 'new' ? editing : editing.id}
         budget={budget}

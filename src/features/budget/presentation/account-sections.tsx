@@ -54,7 +54,7 @@ export function MonthlyAccountOperations({ budget, model }: SectionProps) {
                   <span className="amount-number">{operationAmount(operation)}</span>
                 </div>
                 <div className="account-question-actions">
-                  {suggestion && name && <GlassButton type="button" className="budget-primary" material="tinted" disabled={model.unavailable || model.pending || model.syncing !== null}
+                  {suggestion && name && <GlassButton type="button" className="budget-action" disabled={model.unavailable || model.pending || model.syncing !== null}
                     onClick={() => { void model.change({ command: { action: 'correct-operation', transactionId: operation.id, correction: suggestion }, message: 'Virement classé' }) }}>
                     Confirmer la suggestion · {name}
                   </GlassButton>}
@@ -73,9 +73,10 @@ export function MonthlyAccountOperations({ budget, model }: SectionProps) {
         {operations.filter(({ id }) => !questions.has(id)).map((operation) => {
           const canEdit = operation.status === 'booked' && !operation.linked && operation.currency === 'EUR'
           const suggested = matches.has(operation.id) ? ' · Lien à confirmer' : ''
-          const editHint = canEdit ? ' · Modifier le traitement' : ''
-          return <AmountRow key={operation.id} name={operation.label ?? 'Opération bancaire'}
-            note={`${dayLabel(operation.effectiveOn)} · ${operationAccount(operation)} · ${operationNote({ operation, savings: budget.savings })}${suggested}${editHint}`}
+          const name = operation.label ?? 'Opération bancaire'
+          return <AmountRow key={operation.id} name={name}
+            actionLabel={canEdit ? `Modifier le traitement · ${name} · ${operationAccount(operation)}` : undefined}
+            note={`${dayLabel(operation.effectiveOn)} · ${operationAccount(operation)} · ${operationNote({ operation, savings: budget.savings })}${suggested}`}
             value={operationAmount(operation)}
             onClick={canEdit ? (event) => { model.open({ event, target: { type: 'operation', id: operation.id } }) } : undefined} />
         })}
