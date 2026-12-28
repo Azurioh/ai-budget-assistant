@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import type { BudgetDisplay } from '@/features/budget/presentation/budget-display'
+import { operationCountLabel, type BudgetDisplay } from '@/features/budget/presentation/budget-display'
 
 /** @param props The current month and whether to show its matches.
  * @returns Notices for exceptional data and actionable matches.
@@ -15,7 +15,7 @@ export function BudgetNotices({ budget, showMatches }: { budget: BudgetDisplay; 
       {contributions.rateNeedsConfirmation &&
         <p>Taux {contributions.rateYear}, à confirmer pour {contributions.applicableYear}</p>}
       {otherCurrencyCount > 0 &&
-        <p>Opérations en devise étrangère hors calcul ({otherCurrencyCount}).</p>}
+        <p>{operationCountLabel(otherCurrencyCount)} en devise étrangère hors calcul.</p>}
       {showMatches && links.length > 0 && (
         <p>{incomeMatches
           ? <Link className="budget-inline-link" to="/revenus">À confirmer ({links.length})</Link>

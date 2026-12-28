@@ -30,8 +30,8 @@ export function MonthReleve({ budget, add, open }: { budget: BudgetDisplay; add:
       <section className="month-ledger" aria-label="Détail du calcul">
         <h2>Le calcul</h2>
         <details>
-          <summary>
-            <span className="amount-who"><b>Revenus sûrs</b><small>{sureIncomeNote(calculation)}</small>{estimate && <small>{estimate}</small>}</span>
+          <summary className="sure-income-summary">
+            <span className="amount-who"><b>Revenus sûrs</b><small>{sureIncomeNote(calculation)}{estimate && <><br />{estimate}</>}</small></span>
             <span className="amount-number">{euros(calculation.sureCents)}</span>
             <HugeiconsIcon icon={ArrowDown01Icon} aria-hidden />
           </summary>

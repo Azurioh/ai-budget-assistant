@@ -1,5 +1,5 @@
 import { chargeDate } from '@/features/budget/domain/budget-calendar'
-import { dayLabel, euros, rateLabel, type BudgetDisplay } from '@/features/budget/presentation/budget-display'
+import { dayLabel, euros, operationCountLabel, rateLabel, type BudgetDisplay } from '@/features/budget/presentation/budget-display'
 
 type Line = { id: string; name: string; note: string; cents: number }
 type Part = { id: string; name: string; note: string; cents: number; lines: Line[] }
@@ -19,7 +19,7 @@ export function ledgerParts(budget: BudgetDisplay): Part[] {
   const movedMore = movedSavingsCents > plannedSavingsCents
   return [
     { id: 'charges', name: 'Charges fixes', cents: calculation.chargesCents,
-      note: `${paid} payées, ${upcoming} à venir${due > 0 ? `, ${due} à confirmer` : ''}`,
+      note: `${paid} ${paid === 1 ? 'payée' : 'payées'}, ${upcoming} à venir${due > 0 ? `, ${due} à confirmer` : ''}`,
       lines: charges.map((charge) => ({
         id: charge.id, name: charge.name, cents: charge.amountCents,
         note: charge.paidOn === null ? `Prévu le ${dayLabel(chargeDate(charge))}` : `Payé le ${dayLabel(charge.paidOn)}`,
@@ -36,7 +36,7 @@ export function ledgerParts(budget: BudgetDisplay): Part[] {
       lines: [{ id: 'planned', name: movedMore ? 'Mis de côté' : 'À mettre de côté',
         note: 'Épargne du mois', cents: savingsCents }] },
     { id: 'spending', name: 'Déjà dépensé', cents: calculation.spendingCents,
-      note: `${spending.length} opérations depuis le 1er`,
+      note: `${operationCountLabel(spending.length)} depuis le 1er`,
       lines: spending.map((operation) => ({
         id: operation.id, name: operation.label ?? 'Opération bancaire', note: dayLabel(operation.effectiveOn),
         cents: operation.treatment === 'refund' ? -operation.amountCents : operation.amountCents,

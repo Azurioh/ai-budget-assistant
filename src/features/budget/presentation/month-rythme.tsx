@@ -26,7 +26,7 @@ export function MonthRythme({ budget, add, open }: { budget: BudgetDisplay; add:
         <section className="budget-block">
           <h2>D’où vient ce montant</h2>
           <ul className="amount-list">
-            <AmountRow name={<Link className="budget-inline-link" to="/revenus">Revenus sûrs</Link>}
+            <AmountRow wideNote name={<Link className="budget-inline-link" to="/revenus">Revenus sûrs</Link>}
               note={<>{sureIncomeNote(budget.calculation)}{estimate && <><br />{estimate}</>}</>}
               value={euros(budget.calculation.sureCents)} />
             {parts.map((part) => <AmountRow key={part.id}

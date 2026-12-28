@@ -43,6 +43,10 @@
   box-sizing: border-box;
 }
 
+button, input, select, textarea {
+  font-family: inherit;
+}
+
 body {
   margin: 0;
   min-block-size: 100dvh;
@@ -994,5 +998,31 @@ button.amount-row:active {
   .charges-columns {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-55);
+  }
+}
+
+.amount-who small, .month-ledger small {
+  font-weight: 400;
+}
+
+@media (max-width: 599px) {
+  .month-ledger summary.sure-income-summary, .amount-row-with-wide-note {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-13);
+    row-gap: var(--space-3);
+  }
+
+  .month-ledger summary.sure-income-summary {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .sure-income-summary .amount-who, .amount-row-with-wide-note .amount-who {
+    display: contents;
+  }
+
+  .sure-income-summary small, .amount-row-with-wide-note small {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
 }

@@ -4,7 +4,7 @@ import { GlassButton } from '@/components/liquid-glass/glass-button'
 import { GlassCard } from '@/components/liquid-glass/glass-card'
 import { chargeDate } from '@/features/budget/domain/budget-calendar'
 import type { FixedCharge } from '@/features/budget/domain/budget-records'
-import { dayLabel, euros, type BudgetDisplay } from '@/features/budget/presentation/budget-display'
+import { operationCountLabel, dayLabel, euros, type BudgetDisplay } from '@/features/budget/presentation/budget-display'
 import { ChargeDialog } from '@/features/budget/presentation/charge-dialog'
 import { ContributionSettings } from '@/features/budget/presentation/contribution-settings'
 import { PlannedSavings } from '@/features/budget/presentation/planned-savings'
@@ -30,7 +30,7 @@ export function ChargesPage({ budget, refresh }: {
       <header className="charges-heading">
         <h1>Charges</h1>
         <p>{euros(reserved)} réservés ce mois-ci avant tes dépenses.</p>
-        {calculation.otherCurrencyCount > 0 && <p>Opérations en devise étrangère hors calcul ({calculation.otherCurrencyCount}).</p>}
+        {calculation.otherCurrencyCount > 0 && <p>{operationCountLabel(calculation.otherCurrencyCount)} en devise étrangère hors calcul.</p>}
       </header>
       <div className="charges-columns">
         <div className="charges-stack">

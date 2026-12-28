@@ -75,3 +75,10 @@ export function dailyNote(calculation: BudgetDisplay['calculation']) {
   }
   return `Environ ${calculation.dailyEuros} € par jour jusqu’à la fin du mois.`
 }
+
+/** @param count Number of bank operations.
+ * @returns A French count with the correct plural.
+ */
+export function operationCountLabel(count: number) {
+  return `${count} ${count === 1 ? 'opération' : 'opérations'}`
+}
