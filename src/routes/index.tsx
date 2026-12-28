@@ -1,7 +1,7 @@
+import { useBudgetRead, readBudgetSnapshot } from '@/features/budget/presentation/use-budget-read'
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { BudgetUnavailable } from '@/features/budget/presentation/budget-notices'
 import { BudgetScreen } from '@/features/budget/presentation/budget-screen'
-import { getBudgetMonth } from '@/features/budget/presentation/server/budget.functions'
 import { getMonthView } from '@/features/budget/presentation/server/month-view.functions'
 
 const LEGACY_ACCOUNT_SEARCH_PARAMS = ['account', 'page']
@@ -14,18 +14,20 @@ export const Route = createFileRoute('/')({
       throw redirect({ href: `/comptes${location.searchStr}` })
     }
   },
-  loader: async () => {
-    const [result, view] = await Promise.all([getBudgetMonth(), getMonthView()])
-    return { result, view }
-  },
+  loader: loadMonth,
   component: Month,
 })
 
 function Month() {
-  const { result, view } = Route.useLoaderData()
+  const { snapshot, unavailable } = useBudgetRead<NonNullable<Awaited<ReturnType<typeof loadMonth>>>>(Route.useLoaderData())
   const router = useRouter()
-  if (!result.ok) {
+  if (!snapshot) {
     return <BudgetUnavailable />
   }
-  return <BudgetScreen page="month" budget={result.budget} initialView={view} refresh={() => router.invalidate({ sync: true })} />
+  return <BudgetScreen page="month" budget={snapshot.budget} initialView={snapshot.view} unavailable={unavailable} refresh={() => router.invalidate({ sync: true })} />
+}
+
+async function loadMonth() {
+  const [budget, view] = await Promise.all([readBudgetSnapshot(), getMonthView().catch(() => 'releve' as const)])
+  return budget ? { budget, view } : null
 }

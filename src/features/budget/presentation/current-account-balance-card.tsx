@@ -26,7 +26,7 @@ export function CurrentAccountBalanceCard({ account, model, bankBusy }: {
         <p>Solde actualisé <strong className="amount-number">{euros(balance.displayedCents)}</strong></p>
         <p className="budget-subtle">Saisi le {PARIS_INSTANT.format(saved.typedAt)} · {euros(saved.balanceCents)}</p>
       </> : <p>Aucun solde saisi.</p>}
-      <GlassButton className="budget-action" type="button" aria-label={actionLabel} disabled={bankBusy || model.pending || model.syncing !== null}
+      <GlassButton className="budget-action" type="button" aria-label={actionLabel} disabled={model.unavailable || bankBusy || model.pending || model.syncing !== null}
         onClick={(event) => { void model.openBalance({ event, account }) }}>
         {actionLabel}
       </GlassButton>

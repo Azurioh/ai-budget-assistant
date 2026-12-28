@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link, useRouter } from '@tanstack/react-router'
 import { operationCountLabel, type BudgetDisplay } from '@/features/budget/presentation/budget-display'
 
@@ -38,4 +39,29 @@ export function BudgetUnavailable() {
   return <main className="budget-page"><h1>Budget indisponible</h1><p role="alert">Impossible de lire le budget pour le moment.</p>
     <button className="budget-action" type="button" onClick={() => { void router.invalidate() }}>Réessayer</button>
   </main>
+}
+
+/** @param refresh Reads the current budget again without discarding the open form.
+ * @returns A retry control for a failed read while a previous view is still visible.
+ */
+export function BudgetReadNotice({ refresh }: { refresh: () => Promise<void> }) {
+  const [retrying, setRetrying] = useState(false)
+
+  async function retry() {
+    setRetrying(true)
+    try {
+      await refresh()
+    } catch {
+      // Keep the notice and allow another retry.
+    } finally {
+      setRetrying(false)
+    }
+  }
+
+  return <div className="dialog-field">
+    <p role="status">Impossible d’actualiser le budget. Les modifications sont en pause.</p>
+    <button className="budget-action" type="button" disabled={retrying} onClick={() => { void retry() }}>
+      {retrying ? 'Actualisation…' : 'Réessayer'}
+    </button>
+  </div>
 }

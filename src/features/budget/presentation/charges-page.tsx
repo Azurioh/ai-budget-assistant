@@ -1,3 +1,4 @@
+import { BudgetReadNotice } from '@/features/budget/presentation/budget-notices'
 import { useParisDayRefresh } from '@/features/budget/presentation/use-paris-day-refresh'
 import { Add01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
@@ -16,19 +17,22 @@ import { AmountRow } from '@/shared/ui/amount-row'
 /** @param props Current server snapshot and actions.
  * @returns Current contributions, planned savings, and fixed charges.
  */
-export function ChargesPage({ budget, refresh }: {
+export function ChargesPage({ budget, refresh, unavailable = false }: {
   budget: BudgetDisplay
   refresh: () => Promise<void>
+  unavailable?: boolean
 }) {
   const { calculation } = budget
   useParisDayRefresh({ nextDay: budget.nextDay, refresh })
-  const model = useChargeActions({ budget, refresh, write: saveBudget })
+  const model = useChargeActions({ budget, refresh, unavailable, write: saveBudget })
+  const readNotice = unavailable ? <BudgetReadNotice refresh={refresh} /> : null
   const { editing, notice, error, pending, open, screen, undo } = model
   const reserved = calculation.chargesCents + calculation.contributions.deductedCents + calculation.savingsCents
   const suggested = new Set(budget.links.filter(({ kind }) => kind === 'charge').map(({ recordId }) => recordId))
 
   return (
     <main className="budget-screen budget-page charges-page" ref={screen} tabIndex={-1}>
+      {!editing && readNotice}
       <header className="charges-heading">
         <h1>Charges</h1>
         <p>{euros(reserved)} réservés ce mois-ci avant tes dépenses.</p>
@@ -47,7 +51,7 @@ export function ChargesPage({ budget, refresh }: {
                 note={chargeNote({ charge, today: budget.today, suggested: suggested.has(charge.id) })}
                 onClick={(event) => { open({ event, charge }) }} />)}</ul>
             : <p className="budget-subtle">Aucune charge fixe ce mois-ci. Ajoutes-en une pour commencer.</p>}
-          <GlassButton type="button" className="budget-primary charges-add" material="tinted" disabled={pending}
+          <GlassButton type="button" className="budget-primary charges-add" material="tinted" disabled={pending || unavailable}
             onClick={(event) => { open({ event, charge: 'new' }) }}>
             <HugeiconsIcon icon={Add01Icon} size={20} aria-hidden="true" /> Ajouter une charge
           </GlassButton>
@@ -56,12 +60,12 @@ export function ChargesPage({ budget, refresh }: {
       {(notice || (!editing && error) || (!editing && pending)) && <GlassCard className="budget-feedback" live={false}>
         {notice && <div className="budget-feedback-row">
           <p role="status">{notice.text}</p>
-          {notice.undo && <GlassButton type="button" className="budget-action" disabled={pending} onClick={undo}>Annuler</GlassButton>}
+          {notice.undo && <GlassButton type="button" className="budget-action" disabled={pending || unavailable} onClick={undo}>Annuler</GlassButton>}
         </div>}
         {!editing && pending && <p role="status">Enregistrement…</p>}
         {!editing && error && <p className="income-error" role="alert">{error}</p>}
       </GlassCard>}
-      {editing && <ChargeDialog budget={budget} charge={editing === 'new' ? null : editing} model={model} />}
+      {editing && <ChargeDialog budget={budget} charge={editing === 'new' ? null : editing} model={model} readNotice={readNotice} />}
     </main>
   )
 }

@@ -68,7 +68,7 @@ By hand, after row 5. Commands work in zsh and fish. Run them in this branch's f
 
 6. Open the app on the phone and the laptop. Type the month's income, charges and savings, and confirm the suggested matches. In Comptes, answer the questions about transfers, type both current account balances, and check how each operation is counted. Compare the remaining amount with a calculation by hand.
 7. To go back, stop the app and start the previous version from its folder. The new tables do not disturb it. **Do not run the previous version's `pnpm poc:wipe`: it deletes the whole volume, typed data included.**
-9. When satisfied, move `dumps/before-budget.dump` to the Trash.
+9. When satisfied, move the archive at the exact path printed in step 4 to the Trash.
 
 ## Remove POC data
 

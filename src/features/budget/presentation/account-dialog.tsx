@@ -1,10 +1,10 @@
 import { BudgetDraftReview } from '@/features/budget/presentation/budget-draft-review'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { GlassButton } from '@/components/liquid-glass/glass-button'
 import { GlassDialog, GlassDialogContent, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import type { OperationCorrection } from '@/features/budget/domain/budget-records'
 import { AccountAmountForm } from '@/features/budget/presentation/account-amount-form'
-import { operationAccount, operationAmount } from '@/features/budget/presentation/account-operation-display'
+import { operationAccount, operationAmount, operationNote } from '@/features/budget/presentation/account-operation-display'
 import { dayLabel, euros, type BudgetDisplay } from '@/features/budget/presentation/budget-display'
 import type { useAccountActions } from '@/features/budget/presentation/use-account-actions'
 
@@ -27,10 +27,10 @@ const CREDIT_OPTIONS = [
 /** @param props Selected account or operation, current data and mutation actions.
  * @returns A focus-managed dialog for Comptes.
  */
-export function AccountDialog({ target, budget, model }: { target: Target; budget: BudgetDisplay; model: Model }) {
+export function AccountDialog({ target, budget, model, readNotice }: { target: Target; budget: BudgetDisplay; model: Model; readNotice?: ReactNode }) {
   const [newSavings, setNewSavings] = useState(false)
   const { close, getReturnFocus, error, pending, change, draft } = model
-  const blocked = pending || draft.confirmRequired || draft.waiting
+  const blocked = model.unavailable || pending || draft.confirmRequired || draft.waiting
   const operation = target.type === 'operation' ? budget.operations.find(({ id }) => id === target.id) : undefined
   const question = operation && budget.questions.some(({ transactionId }) => transactionId === operation.id)
   const options = question ? [DEBIT_OPTIONS[0], ...COMMON_OPTIONS] : operation?.direction === 'debit' ? DEBIT_OPTIONS : CREDIT_OPTIONS
@@ -45,6 +45,7 @@ export function AccountDialog({ target, budget, model }: { target: Target; budge
     <GlassDialog open onOpenChange={(open) => { if (!open) { close() } }}>
       <GlassDialogContent tint={0.86} className="income-dialog accounts-dialog" finalFocus={getReturnFocus}>
         <GlassDialogTitle>{dialogTitle({ target, newSavings, question: question === true })}</GlassDialogTitle>
+        {readNotice}
         {target.type !== 'operation' || newSavings
           ? <AccountAmountForm target={target} model={model} blocked={blocked} cancel={newSavings ? () => { setNewSavings(false) } : close} />
           : <div className="operation-choices">
@@ -62,7 +63,7 @@ export function AccountDialog({ target, budget, model }: { target: Target; budge
             {pending && <p role="status">Enregistrement…</p>}
             <GlassButton className="budget-action" type="button" disabled={pending} onClick={close}>Annuler</GlassButton>
           </div>}
-        {draft.confirmRequired && <BudgetDraftReview month={budget.version.month} details={targetDetails(model.target)}
+        {draft.confirmRequired && <BudgetDraftReview month={budget.version.month} details={targetDetails({ target: model.target, savings: budget.savings })}
           confirm={draft.confirm} />}
         {error && <p className="income-error" role="alert">{error}</p>}
       </GlassDialogContent>
@@ -83,7 +84,7 @@ function dialogTitle({ target, newSavings, question }: { target: Target; newSavi
   return question ? 'À quoi correspond ce virement ?' : 'Comment compter cette opération ?'
 }
 
-function targetDetails(target: Model['target']) {
+function targetDetails({ target, savings }: { target: Model['target']; savings: BudgetDisplay['savings'] }) {
   if (target === 'new') {
     return 'Nouveau compte épargne'
   }
@@ -96,5 +97,5 @@ function targetDetails(target: Model['target']) {
   if ('name' in target) {
     return `${target.name} · ${euros(target.balanceCents)}`
   }
-  return [target.label ?? 'Opération bancaire', operationAmount(target), dayLabel(target.effectiveOn), operationAccount(target)].join(' · ')
+  return [target.label ?? 'Opération bancaire', operationAmount(target), dayLabel(target.effectiveOn), operationAccount(target), operationNote({ operation: target, savings })].join(' · ')
 }

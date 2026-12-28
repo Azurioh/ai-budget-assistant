@@ -118,11 +118,11 @@ function findPartner(params: {
 }
 
 /** @param params Operation and the current Paris month and day.
- * @returns Whether the operation affects the month so far, including pending debit holds.
+ * @returns Whether the operation affects the month so far, including future debits in that month.
  */
 export function isMonthlyOperation({ operation, month, today }: {
   operation: BudgetOperation; month: string; today: string
 }): boolean {
   return monthOf(operation.effectiveOn) === month && (operation.effectiveOn <= today
-    || (operation.status === 'pending' && operation.direction === 'debit'))
+    || operation.direction === 'debit')
 }

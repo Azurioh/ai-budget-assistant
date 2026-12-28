@@ -265,21 +265,25 @@ describe('write isolation', () => {
 })
 
 describe('review regressions', () => {
-  it('counts future-dated pending debits this month and buckets them on today without offering a link', async () => {
-    const { getServices } = setup({ charges: [], incomes: [{ ...INCOME, id: INCOME_ID, amountCents: 150_000, transactionId: null, createdAt: NOW }], operations: [
-      { ...DEBIT, id: OPERATION_ID, effectiveOn: '2026-10-15', status: 'pending', amountCents: 5_000 },
-      { ...DEBIT, id: OTHER_ACCOUNT, effectiveOn: '2026-10-15', status: 'booked', amountCents: 9_000 },
-      { ...DEBIT, id: ACCOUNT_ID, effectiveOn: '2026-11-01', status: 'pending', amountCents: 8_000 },
-    ] })
-    const result = await handleReadBudget(getServices)
-    if (!result.ok) {
-      expect.unreachable('Budget read failed')
+  it('keeps a future debit hold when the bank replaces it with a booked debit', async () => {
+    const snapshots = []
+    for (const status of ['pending', 'booked'] as const) {
+      const { getServices } = setup({ charges: [], incomes: [{ ...INCOME, id: INCOME_ID, amountCents: 150_000, transactionId: null, createdAt: NOW }], operations: [
+        { ...DEBIT, id: OPERATION_ID, effectiveOn: '2026-10-15', status, amountCents: 5_000 },
+        { ...DEBIT, id: OTHER_ACCOUNT, effectiveOn: '2026-11-01', status, amountCents: 8_000 },
+      ] })
+      const result = await handleReadBudget(getServices)
+      if (!result.ok) {
+        expect.unreachable('Budget read failed')
+      }
+      expect(result.budget.operations.map(({ id }) => id)).toEqual([OPERATION_ID])
+      expect(result.budget.linkable).toEqual([])
+      expect(result.budget.calculation.spendingCents).toBe(5_000)
+      expect(result.budget.calculation.curve?.[14]).toMatchObject({ day: 14, spendingCents: 5_000 })
+      expect(result.budget.calculation.curve?.[15]).toMatchObject({ day: 15, spendingCents: 0 })
+      snapshots.push(result.budget.calculation.remainingCents)
     }
-    expect(result.budget.operations.map(({ id }) => id)).toEqual([OPERATION_ID])
-    expect(result.budget.linkable).toEqual([])
-    expect(result.budget.calculation.spendingCents).toBe(5_000)
-    expect(result.budget.calculation.curve?.[14]).toMatchObject({ day: 14, spendingCents: 5_000 })
-    expect(result.budget.calculation.curve?.[15]).toMatchObject({ day: 15, spendingCents: 0 })
+    expect(snapshots[0]).toBe(snapshots[1])
   })
 
   it('refuses future receipt dates on save and restore while accepting Paris today', async () => {

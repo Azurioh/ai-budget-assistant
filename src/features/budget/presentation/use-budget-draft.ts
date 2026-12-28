@@ -26,11 +26,15 @@ export function useBudgetDraft(current: Snapshot | null) {
     setDraft({ ...snapshot, refused: true })
   }
 
+  function clear() {
+    setDraft(null)
+  }
+
   function confirm() {
     if (confirmRequired && current) {
       open(current)
     }
   }
 
-  return { expected, observed, open, refuse, confirm, confirmRequired, waiting: draft?.refused === true && !newer }
+  return { expected, observed, open, clear, refuse, confirm, confirmRequired, waiting: draft?.refused === true && !newer }
 }

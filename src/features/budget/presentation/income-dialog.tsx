@@ -3,7 +3,7 @@ import { editableEuros } from '@/features/budget/presentation/typed-euros'
 import { hasUnsavedFields, SAVE_BEFORE_LINK } from '@/features/budget/presentation/has-unsaved-fields'
 import { nextMonth, shiftDay } from '@/features/budget/domain/budget-calendar'
 import { useCreationKey } from '@/features/budget/presentation/use-creation-key'
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { GlassButton } from '@/components/liquid-glass/glass-button'
 import { GlassDialog, GlassDialogContent, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { GlassTabs } from '@/components/liquid-glass/glass-tabs'
@@ -32,9 +32,10 @@ const HINTS = new Map([
 /** @param props Current snapshot, selected income and write actions.
  * @returns The add or edit dialog with its associated bank-link controls.
  */
-export function IncomeDialog({ budget, income, model }: {
+export function IncomeDialog({ budget, income, model, readNotice }: {
   budget: BudgetDisplay
   income: Income | null
+  readNotice?: ReactNode
   model: ReturnType<typeof useIncomeActions>
 }) {
   const creationKey = useCreationKey()
@@ -51,7 +52,7 @@ export function IncomeDialog({ budget, income, model }: {
     || accountKind !== income.accountKind || received !== (income.receivedOn !== null)))
   const savedAmount = income ? editableEuros(income.amountCents) : ''
   const { pending, error, change, close, getReturnFocus, draft, current } = model
-  const blocked = pending || draft.confirmRequired || draft.waiting
+  const blocked = model.unavailable || pending || draft.confirmRequired || draft.waiting
   const credits = budget.linkable.filter((operation) => operation.direction === 'credit' && operation.accountKind === income?.accountKind)
   const suggestion = budget.links.find((match) => match.kind === 'income' && match.recordId === income?.id)
   const activeOperation = credits.find((operation) => operation.id === (operationId || suggestion?.transactionId))
@@ -85,6 +86,7 @@ export function IncomeDialog({ budget, income, model }: {
     <GlassDialog open onOpenChange={(open) => { if (!open) { close() } }}>
       <GlassDialogContent tint={0.86} className="income-dialog" finalFocus={getReturnFocus}>
         <GlassDialogTitle>{income ? 'Modifier le revenu' : 'Ajouter un revenu'}</GlassDialogTitle>
+        {readNotice}
         <form method="post" className="income-form" noValidate onSubmit={submit}
           onChange={(event) => {
             if (income) {
@@ -150,7 +152,7 @@ export function IncomeDialog({ budget, income, model }: {
           </fieldset>
           {validation && !validation.amount && <p className="income-error" role="alert">{validation.message}</p>}
           {draft.confirmRequired && <BudgetDraftReview month={budget.version.month}
-            details={current ? [current.source, euros(current.amountCents), dayLabel(current.expectedOn), current.accountKind === 'professional' ? 'Compte pro' : 'Compte perso', current.receivedOn ? 'Reçu' : 'À recevoir', current.transactionId ? 'Opération liée' : 'Sans lien'].join(' · ') : income ? 'Cet élément n’est plus dans la liste.' : 'Nouvelle saisie'}
+            details={current ? [current.source, euros(current.amountCents), dayLabel(current.expectedOn), current.accountKind === 'professional' ? 'Compte pro' : 'Compte perso', current.receivedOn ? `Reçu le ${dayLabel(current.receivedOn)}` : 'À recevoir', CERTAINTY_OPTIONS.find(({ value }) => value === current.certainty)?.label, current.transactionId ? 'Opération liée' : 'Sans lien'].join(' · ') : income ? 'Cet élément n’est plus dans la liste.' : 'Nouvelle saisie'}
             confirm={draft.confirm} />}
           {error && <p className="income-error" role="alert">{error}</p>}
           <GlassDialogFooter className="income-dialog-footer">

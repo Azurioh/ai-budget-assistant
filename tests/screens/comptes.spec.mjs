@@ -23,6 +23,30 @@ test('identifies each transfer account and answers using a new savings account o
   await expect(questions).toBeHidden()
 })
 
+test('shows the current treatment and savings destination after a stale transfer answer', async ({ page, app }) => {
+  const { proTransfer, today } = await seedMonth(app.pool)
+  await page.goto('/comptes')
+  const questions = page.getByRole('region', { name: 'Virements à classer' })
+  await questions.getByRole('listitem').filter({ hasText: 'Compte pro' })
+    .getByRole('button', { name: 'À quoi correspond ce virement ?' }).click()
+  await app.pool.query(`
+    WITH destination AS (
+      INSERT INTO savings_accounts (name, balance_cents, balance_updated_on)
+      VALUES ('Destination fictive', 12000, $2) RETURNING id
+    )
+    INSERT INTO operation_corrections (transaction_id, treatment, savings_account_id, answered_at)
+    SELECT $1::uuid, 'savings'::operation_treatment, id, now() FROM destination`, [proTransfer, today])
+  await app.pool.query('INSERT INTO budget_revisions (revision) VALUES (1)')
+  const dialog = page.getByRole('dialog')
+  const expense = dialog.getByRole('button', { name: 'Une vraie dépense' })
+  await expense.click()
+  await expect(dialog.getByText(/Informations actuelles.*Épargne \(Destination fictive\), hors dépenses/)).toBeVisible()
+  await expect(expense).toBeDisabled()
+  await dialog.getByRole('button', { name: 'Confirmer et garder ma saisie' }).click()
+  await expense.click()
+  await expect(dialog).toBeHidden()
+})
+
 test('allows negative balance entry after failed sync and returns focus on cancel', async ({ page, app }) => {
   await seedMonth(app.pool)
   await page.goto('/comptes')
@@ -35,9 +59,11 @@ test('allows negative balance entry after failed sync and returns focus on cance
   await dialog.getByRole('button', { name: 'Annuler' }).click()
   await expect(open).toBeFocused()
   await open.click()
+  await expect(dialog.getByText(/La synchronisation a échoué/)).toBeVisible()
   await dialog.getByLabel('Solde en euros').fill('-32,19')
   await dialog.getByRole('button', { name: 'Enregistrer le solde' }).click()
-  await expect(professional.getByText(/Solde actualisé/)).toContainText(/32,19/)
+  await expect(dialog).toBeHidden()
+  await expect(professional.getByText(/Solde actualisé/)).toContainText(/[-−]32,19/)
   const { rows } = await app.pool.query('SELECT balance_cents FROM account_balances')
   expect(rows).toEqual([{ balance_cents: -3219 }])
 })

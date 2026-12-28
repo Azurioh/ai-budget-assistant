@@ -20,9 +20,10 @@ const SAVE_ERROR = 'Impossible d’enregistrer cette modification. Réessaie.'
 /** @param params Protected write, refresh and balance sync actions.
  * @returns Comptes state, mutations, dialog focus and undo.
  */
-export function useAccountActions({ budget, refresh, write, readBalance, sync }: {
+export function useAccountActions({ budget, refresh, unavailable, write, readBalance, sync }: {
   budget: BudgetDisplay | null
   refresh: () => Promise<void>
+  unavailable: boolean
   write: typeof saveBudget
   readBalance: (accountId: string) => Promise<(CurrentAccount & { version: BudgetVersion }) | null>
   sync: (accountId: string) => Promise<boolean>
@@ -56,7 +57,7 @@ export function useAccountActions({ budget, refresh, write, readBalance, sync }:
   }
 
   async function openBalance({ event, account }: { event: MouseEvent<HTMLElement>; account: CurrentAccount }) {
-    if (!prepare(event)) {
+    if (unavailable || !prepare(event)) {
       return
     }
     lock.current = true
@@ -96,7 +97,7 @@ export function useAccountActions({ budget, refresh, write, readBalance, sync }:
 
   async function change({ command, message, undoAt, creationKey }: Change) {
     const observed = undoAt ?? (editing ? draft.expected : version)
-    if (lock.current || observed === null) {
+    if (unavailable || lock.current || observed === null) {
       return
     }
     lock.current = true
@@ -138,7 +139,7 @@ export function useAccountActions({ budget, refresh, write, readBalance, sync }:
     }
   }
 
-  return { editing, target: latestTarget, draft, pending, syncing, error, notice, screen, open, openBalance, getReturnFocus, close, change, undo }
+  return { editing, target: latestTarget, draft, pending, unavailable, syncing, error, notice, screen, open, openBalance, getReturnFocus, close, change, undo }
 }
 
 function refusalMessage(code: BudgetRefusal) {

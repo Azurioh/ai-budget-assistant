@@ -1,3 +1,5 @@
+import { useBudgetDraft } from '@/features/budget/presentation/use-budget-draft'
+import { BudgetDraftReview } from '@/features/budget/presentation/budget-draft-review'
 import type { BudgetVersion } from '@/features/budget/application/budget-version'
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from 'react'
 import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider'
@@ -12,6 +14,7 @@ const CENTS_PER_EURO = 100
 const SLIDER_MAX = 500
 const SLIDER_STEP = 10
 const RANGE_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'])
+type Snapshot = Parameters<ReturnType<typeof useBudgetDraft>['open']>[0]
 type Gesture = { pointerId: number } | { key: string }
 
 /** @param props Current totals and the settings write action.
@@ -20,60 +23,84 @@ type Gesture = { pointerId: number } | { key: string }
 export function PlannedSavings({ calculation, version, model }: {
   version: BudgetVersion
   calculation: BudgetDisplay['calculation']
-  model: Pick<ReturnType<typeof useChargeActions>, 'pending' | 'saveSettings'>
+  model: Pick<ReturnType<typeof useChargeActions>, 'pending' | 'unavailable' | 'saveSettings'>
 }) {
   const { plannedSavingsCents, movedSavingsCents, savingsCents, remainingCents, daysLeft } = calculation
   const [draft, setDraft] = useState<number | null>(null)
   const [exact, setExact] = useState<string | null>(null)
   const [invalid, setInvalid] = useState(false)
   const latest = useRef<number | null>(null)
-  const gesture = useRef<(Gesture & { version: BudgetVersion }) | null>(null)
-  const exactVersion = useRef<BudgetVersion | null>(null)
+  const current = { version, target: String(plannedSavingsCents) }
+  const exactDraft = useBudgetDraft(current)
+  const gesture = useRef<(Gesture & { snapshot: Snapshot }) | null>(null)
   const errorId = useId()
+  const disabled = model.pending || model.unavailable
+  const blocked = disabled || exactDraft.confirmRequired || exactDraft.waiting
 
-  async function saveSlider({ cents, expected }: { cents: number; expected: BudgetVersion }) {
-    if (cents !== plannedSavingsCents) {
-      const ok = await model.saveSettings({ values: { plannedSavingsCents: cents }, message: 'Épargne prévue enregistrée', expected })
-      if (ok) {
-        exactVersion.current = null
-        setExact(null)
-        setInvalid(false)
-      }
+  function clearExact() {
+    exactDraft.clear()
+    setExact(null)
+    setInvalid(false)
+  }
+
+  async function saveAmount({ cents, snapshot }: { cents: number; snapshot: Snapshot }) {
+    if (cents === plannedSavingsCents && snapshot.version.month === version.month) {
+      clearExact()
+      return
     }
+    const ok = await model.saveSettings({
+      values: { plannedSavingsCents: cents },
+      message: 'Épargne prévue enregistrée',
+      expected: snapshot.version,
+      onStale: () => { exactDraft.refuse(snapshot) },
+    })
+    if (ok) {
+      clearExact()
+    }
+  }
+
+  async function saveSlider({ cents, snapshot }: { cents: number; snapshot: Snapshot }) {
+    exactDraft.open(snapshot)
+    setExact(editableEuros(cents))
+    setInvalid(false)
+    await saveAmount({ cents, snapshot })
     setDraft(null)
   }
 
   function updateSlider(value: number) {
+    if (blocked) {
+      return
+    }
     const cents = Math.round(value * CENTS_PER_EURO)
     latest.current = cents
     setDraft(cents)
     if (!gesture.current) {
       latest.current = null
-      void saveSlider({ cents, expected: version })
+      void saveSlider({ cents, snapshot: exactDraft.observed ?? current })
     }
   }
 
   function finishGesture(save: boolean) {
-    const expected = gesture.current?.version ?? version
+    const snapshot = gesture.current?.snapshot ?? current
     gesture.current = null
     const cents = latest.current
     latest.current = null
-    if (save && cents !== null) {
-      void saveSlider({ cents, expected })
+    if (save && !blocked && cents !== null) {
+      void saveSlider({ cents, snapshot })
     } else {
       setDraft(null)
     }
   }
 
   function beginPointer(event: PointerEvent<HTMLDivElement>) {
-    if (model.pending) {
+    if (blocked) {
       event.preventDefault()
       event.stopPropagation()
       return
     }
     if (event.button === 0 && !gesture.current && event.target instanceof Element
       && event.target.closest('[data-slot="slider-track"]')) {
-      gesture.current = { pointerId: event.pointerId, version }
+      gesture.current = { pointerId: event.pointerId, snapshot: exactDraft.observed ?? current }
     }
   }
 
@@ -88,13 +115,13 @@ export function PlannedSavings({ calculation, version, model }: {
     if (!RANGE_KEYS.has(event.key)) {
       return
     }
-    if (model.pending) {
+    if (blocked) {
       event.preventDefault()
       event.stopPropagation()
       return
     }
     if (!gesture.current) {
-      gesture.current = { key: event.key, version }
+      gesture.current = { key: event.key, snapshot: exactDraft.observed ?? current }
     }
   }
 
@@ -107,20 +134,14 @@ export function PlannedSavings({ calculation, version, model }: {
 
   async function saveExact(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const result = typedEuros.safeParse(exact ?? editableEuros(plannedSavingsCents))
+    const snapshot = exactDraft.observed
+    if (blocked || !snapshot || exact === null) {
+      return
+    }
+    const result = typedEuros.safeParse(exact)
     setInvalid(!result.success)
-    if (!result.success) {
-      return
-    }
-    if (result.data === plannedSavingsCents) {
-      exactVersion.current = null
-      setExact(null)
-      return
-    }
-    const ok = await model.saveSettings({ values: { plannedSavingsCents: result.data }, message: 'Épargne prévue enregistrée', expected: exactVersion.current ?? version })
-    exactVersion.current = null
-    if (ok) {
-      setExact(null)
+    if (result.success) {
+      await saveAmount({ cents: result.data, snapshot })
     }
   }
 
@@ -136,16 +157,20 @@ export function PlannedSavings({ calculation, version, model }: {
         </div>
         <form method="post" className="savings-exact" noValidate onSubmit={(event) => { void saveExact(event) }}>
           <DialogField label="Montant exact en euros">
-            <input inputMode="decimal" required disabled={model.pending}
+            <input inputMode="decimal" required disabled={disabled}
               value={exact ?? editableEuros(plannedSavingsCents)} aria-invalid={invalid || undefined}
               aria-describedby={invalid ? errorId : undefined}
               onChange={(event) => {
-                exactVersion.current ??= version
+                if (exact === null) {
+                  exactDraft.open(current)
+                }
                 setExact(event.currentTarget.value)
                 setInvalid(false)
               }} />
           </DialogField>
-          <GlassButton type="submit" className="budget-action" disabled={model.pending}>Enregistrer</GlassButton>
+          <GlassButton type="submit" className="budget-action" disabled={blocked}>Enregistrer</GlassButton>
+          {exactDraft.confirmRequired && !disabled && <BudgetDraftReview month={version.month}
+            details={`Épargne prévue · ${euros(plannedSavingsCents)}`} confirm={exactDraft.confirm} />}
           {invalid && <p className="income-error" id={errorId} role="alert">Saisis un montant à partir de 0 €, avec deux décimales au maximum.</p>}
         </form>
         {movedSavingsCents > plannedSavingsCents && <dl>

@@ -1,3 +1,4 @@
+import { BudgetReadNotice } from '@/features/budget/presentation/budget-notices'
 import { useParisDayRefresh } from '@/features/budget/presentation/use-paris-day-refresh'
 import { useState, type MouseEvent } from 'react'
 import { GlassButton } from '@/components/liquid-glass/glass-button'
@@ -20,6 +21,7 @@ const VIEW_OPTIONS = [
 type BudgetScreenProps = {
   budget: BudgetDisplay
   refresh: () => Promise<void>
+  unavailable?: boolean
   write?: typeof saveBudget
 } & ({ page: 'month'; initialView: MonthView } | { page: 'income' })
 
@@ -27,9 +29,10 @@ type BudgetScreenProps = {
  * @returns A budget screen and its shared income dialog and feedback.
  */
 export function BudgetScreen(props: BudgetScreenProps) {
-  const { budget, refresh, write = saveBudget } = props
+  const { budget, refresh, unavailable = false, write = saveBudget } = props
   useParisDayRefresh({ nextDay: budget.nextDay, refresh })
-  const model = useIncomeActions({ budget, refresh, write })
+  const model = useIncomeActions({ budget, refresh, unavailable, write })
+  const readNotice = unavailable ? <BudgetReadNotice refresh={refresh} /> : null
   const { editing, notice, pending, error, open, screen, change, undo } = model
   const [view, setView] = useState<MonthView>(props.page === 'month' ? props.initialView : 'releve')
   const [savingView, setSavingView] = useState(false)
@@ -37,6 +40,10 @@ export function BudgetScreen(props: BudgetScreenProps) {
 
   async function switchView(next: MonthView) {
     if (savingView || view === next) {
+      return
+    }
+    if (unavailable) {
+      setView(next)
       return
     }
     setViewError(false)
@@ -64,18 +71,19 @@ export function BudgetScreen(props: BudgetScreenProps) {
 
   return (
     <main className="budget-screen" ref={screen} tabIndex={-1}>
+      {!editing && readNotice}
       {(notice || (!editing && error) || viewError) && (
         <GlassCard className="budget-feedback" live={false}>
           {notice && <div className="budget-feedback-row">
             <p role="status">{notice.text}</p>
-            {notice.undo && <GlassButton type="button" className="budget-action" onClick={undo} disabled={pending}>Annuler</GlassButton>}
+            {notice.undo && <GlassButton type="button" className="budget-action" onClick={undo} disabled={pending || unavailable}>Annuler</GlassButton>}
           </div>}
           {!editing && error && <p className="income-error" role="alert">{error}</p>}
           {viewError && <p role="alert">Impossible de mémoriser cette vue. Réessaie.</p>}
         </GlassCard>
       )}
       {props.page === 'income'
-        ? <IncomePage budget={budget} add={add} open={open} report={report} pending={pending} />
+        ? <IncomePage budget={budget} add={add} open={open} report={report} pending={pending || unavailable} />
         : <>
           <div className="month-bar">
             <span>{monthLabel(budget.settings.month)}</span>
@@ -89,7 +97,7 @@ export function BudgetScreen(props: BudgetScreenProps) {
         key={editing === 'new' ? editing : editing.id}
         budget={budget}
         income={typeof editing === 'object' ? editing : null}
-        model={model}
+        model={model} readNotice={readNotice}
       />}
     </main>
   )

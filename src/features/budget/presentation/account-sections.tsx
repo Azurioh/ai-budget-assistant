@@ -5,7 +5,7 @@ import type { useAccountActions } from '@/features/budget/presentation/use-accou
 import { AmountRow } from '@/shared/ui/amount-row'
 
 type Model = ReturnType<typeof useAccountActions>
-type SectionProps = { budget: BudgetDisplay; model: Pick<Model, 'pending' | 'syncing' | 'open' | 'change'> }
+type SectionProps = { budget: BudgetDisplay; model: Pick<Model, 'unavailable' | 'pending' | 'syncing' | 'open' | 'change'> }
 
 /** @param props Account data and its actions.
  * @returns The independently typed savings balances and their total.
@@ -20,7 +20,7 @@ export function SavingsAccounts({ budget, model }: SectionProps) {
       {savings.length > 0 && <ul className="amount-list">{savings.map((account) =>
         <AmountRow key={account.id} name={account.name} note={`Saisi le ${dayLabel(account.balanceUpdatedOn)} · Modifier`}
           value={euros(account.balanceCents)} onClick={(event) => { model.open({ event, target: { type: 'savings', account } }) }} />)}</ul>}
-      <GlassButton className="budget-action" type="button" disabled={model.pending || model.syncing !== null}
+      <GlassButton className="budget-action" type="button" disabled={model.unavailable || model.pending || model.syncing !== null}
         onClick={(event) => { model.open({ event, target: { type: 'savings', account: null } }) }}>Ajouter un compte épargne</GlassButton>
     </section>
   )
@@ -54,11 +54,11 @@ export function MonthlyAccountOperations({ budget, model }: SectionProps) {
                   <span className="amount-number">{operationAmount(operation)}</span>
                 </div>
                 <div className="account-question-actions">
-                  {suggestion && name && <GlassButton type="button" className="budget-primary" material="tinted" disabled={model.pending || model.syncing !== null}
+                  {suggestion && name && <GlassButton type="button" className="budget-primary" material="tinted" disabled={model.unavailable || model.pending || model.syncing !== null}
                     onClick={() => { void model.change({ command: { action: 'correct-operation', transactionId: operation.id, correction: suggestion }, message: 'Virement classé' }) }}>
                     Confirmer la suggestion · {name}
                   </GlassButton>}
-                  <GlassButton type="button" className="budget-action" disabled={model.pending || model.syncing !== null}
+                  <GlassButton type="button" className="budget-action" disabled={model.unavailable || model.pending || model.syncing !== null}
                     onClick={(event) => { model.open({ event, target: { type: 'operation', id: operation.id } }) }}>
                     {suggestion && name ? 'Choisir une autre réponse' : 'À quoi correspond ce virement ?'}
                   </GlassButton>

@@ -1,3 +1,5 @@
+import { BudgetReadNotice } from '@/features/budget/presentation/budget-notices'
+import { useBudgetRead, readBudgetSnapshot } from '@/features/budget/presentation/use-budget-read'
 import { HistoricalIncomeLinks } from '@/features/budget/presentation/historical-income-links'
 import { useParisDayRefresh } from '@/features/budget/presentation/use-paris-day-refresh'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
@@ -23,23 +25,29 @@ export const Route = createFileRoute('/comptes')({
   validateSearch: dashboardSearch,
   loaderDeps: ({ search: { account, page } }) => ({ account, page }),
   loader: async ({ deps }) => {
-    const [result, budgetResult] = await Promise.all([getBankDashboard({ data: deps }), getBudgetMonth()])
-    return { result, budgetResult }
+    const [result, budget] = await Promise.all([
+      getBankDashboard({ data: deps }).catch(() => ({ ok: false, code: 'BANK_DATA_UNAVAILABLE' } as const)),
+      readBudgetSnapshot(),
+    ])
+    return { result, budget }
   },
   component: Comptes,
 })
 
 function Comptes() {
   const router = useRouter()
-  const { result, budgetResult } = Route.useLoaderData()
+  const loaded = Route.useLoaderData()
+  const { snapshot, unavailable } = useBudgetRead(loaded.result.ok && loaded.budget ? loaded : null)
+  const { result, budget } = snapshot ?? loaded
   const query = Route.useSearch()
   const navigate = Route.useNavigate()
   const bank = useBankDashboard({ result, refresh: router.invalidate })
-  const budget = budgetResult.ok ? budgetResult.budget : null
+  const refresh = () => router.invalidate({ sync: true })
+  const readNotice = snapshot && unavailable ? <BudgetReadNotice refresh={refresh} /> : null
 
-  useParisDayRefresh({ nextDay: budget?.nextDay, refresh: () => router.invalidate({ sync: true }) })
+  useParisDayRefresh({ nextDay: budget?.nextDay, refresh })
   const model = useAccountActions({
-    budget, refresh: () => router.invalidate({ sync: true }),
+    budget, refresh, unavailable,
     write: saveBudget, readBalance, sync: bank.sync,
   })
   const accounts = new Map(budget?.currentAccounts.map((account) => [account.id, account]))
@@ -48,6 +56,7 @@ function Comptes() {
     <BankDashboardPage
       {...bank}
       query={query}
+      writesDisabled={unavailable}
       authorizationNotice={query.typeConserve === 1 ? 'Le type du compte a été conservé. Pour le changer, délie d’abord les revenus liés à ce compte.' : undefined}
       setQuery={(search) => { void navigate({ search, resetScroll: false }) }}
       balance={(id) => {
@@ -61,8 +70,9 @@ function Comptes() {
         : <div><p role="alert">Impossible d’afficher les soldes et les opérations du mois.</p>
           <button type="button" className="budget-action" onClick={() => { void router.invalidate() }}>Réessayer</button></div>}
       feedback={<>
+        {!model.editing && readNotice}
         <AccountFeedback {...model} />
-        {budget && model.editing && <AccountDialog target={model.editing} budget={budget} model={model} />}
+        {budget && model.editing && <AccountDialog target={model.editing} budget={budget} model={model} readNotice={readNotice} />}
       </>}
     />
   )

@@ -117,19 +117,25 @@ export async function seedMonth(pool) {
     INSERT INTO connections (session_id, requested_kind, valid_until, status, created_at)
     VALUES ('fictional-session', 'professional', now() - interval '1 day', 'expired', now() - interval '2 days')
     RETURNING id`)
+  const reference = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000)
   const { rows: [pro, perso] } = await pool.query(`
     INSERT INTO accounts (identification_hash, connection_id, uid, kind, iban_last4, currency, last_booked_sync_at)
-    VALUES ('fixture-pro', $1, 'fictional-pro', 'professional', '0123', 'EUR', now() - interval '2 days'),
-           ('fixture-perso', $1, 'fictional-perso', 'personal', '0456', 'EUR', now() - interval '2 days')
-    RETURNING id`, [connection])
+    VALUES ('fixture-pro', $1, 'fictional-pro', 'professional', '0123', 'EUR', $2),
+           ('fixture-perso', $1, 'fictional-perso', 'personal', '0456', 'EUR', $2)
+    RETURNING id`, [connection, reference])
+  await pool.query(`
+    INSERT INTO sync_runs (account_id, status, strategy, started_at, finished_at, pages,
+                           received, inserted, already_known, repeated_in_fetch, pending, unreadable)
+    VALUES ($1,'succeeded','default',$3,$3,1,3,3,0,0,0,0),
+           ($2,'succeeded','default',$3,$3,1,2,2,0,0,0,0)`, [pro.id, perso.id, reference])
   const { rows: [credit, debit, proTransfer, persoTransfer, pastCredit] } = await pool.query(`
     INSERT INTO transactions (account_id, source, status, dedup_key, amount_cents, currency, direction, effective_date, label, first_seen_at)
-    VALUES ($1,'bank','booked','credit',150000,'EUR','credit',$3,'Crédit fictif',now()),
-           ($2,'bank','booked','debit',10000,'EUR','debit',$3,'Prélèvement fictif',now()),
-           ($1,'bank','booked','pro-transfer',12000,'EUR','debit',$3,'VIR SEPA FICTIF',now()),
-           ($2,'bank','booked','perso-transfer',12000,'EUR','debit',$3,'VIR SEPA FICTIF',now()),
-           ($1,'bank','booked','past-credit',70000,'EUR','credit',$4,'Crédit antérieur fictif',now())
-    RETURNING id`, [pro.id, perso.id, today, previous])
+    VALUES ($1,'bank','booked','credit',150000,'EUR','credit',$3,'Crédit fictif',$5),
+           ($2,'bank','booked','debit',10000,'EUR','debit',$3,'Prélèvement fictif',$5),
+           ($1,'bank','booked','pro-transfer',12000,'EUR','debit',$3,'VIR SEPA FICTIF',$5),
+           ($2,'bank','booked','perso-transfer',12000,'EUR','debit',$3,'VIR SEPA FICTIF',$5),
+           ($1,'bank','booked','past-credit',70000,'EUR','credit',$4,'Crédit antérieur fictif',$5)
+    RETURNING id`, [pro.id, perso.id, today, previous, reference])
   await pool.query("INSERT INTO budget_months VALUES ($1, 'bnc', false, 0, now())", [month])
   await pool.query("INSERT INTO fixed_charges (month, name, amount_cents, day) VALUES ($1, 'Charge fictive', 10000, $2)", [month, day])
   await pool.query(`INSERT INTO incomes (source, amount_cents, account_kind, certainty, expected_on, received_on, transaction_id, created_at)

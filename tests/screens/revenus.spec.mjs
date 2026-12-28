@@ -1,6 +1,13 @@
 import { expect } from '@playwright/test'
 import { seedMonth, test } from './fixtures.mjs'
 
+const SERVER_FUNCTIONS = '**/_serverFn/**'
+const PARIS_ROLLOVER_WINDOW_MS = 26 * 60 * 60 * 1000
+
+function rejectRead(route) {
+  return route.abort()
+}
+
 test('saves French amounts, preserves invalid text and reports and undoes last month’s income', async ({ page, app }) => {
   await seedMonth(app.pool)
   await page.goto('/revenus')
@@ -80,14 +87,59 @@ test('requires explicit review if a stale save targets a changed income', async 
   const dialog = page.getByRole('dialog')
   const source = dialog.getByLabel('Client ou source')
   await source.fill('Mon brouillon fictif')
-  await app.pool.query("UPDATE incomes SET source = 'Libellé actuel fictif' WHERE source = 'Client fictif'")
+  await app.pool.query("UPDATE incomes SET certainty = 'probable', received_on = NULL WHERE source = 'Client fictif'")
   await app.pool.query('INSERT INTO budget_revisions (revision) VALUES (1)')
   const save = dialog.getByRole('button', { name: 'Enregistrer', exact: true })
   await save.click()
-  await expect(dialog.getByText(/Informations actuelles.*Libellé actuel fictif/)).toBeVisible()
+  await expect(dialog.getByText(/Informations actuelles.*Client fictif.*Probable/)).toBeVisible()
   await expect(save).toBeDisabled()
   await expect(source).toHaveValue('Mon brouillon fictif')
   await dialog.getByRole('button', { name: 'Confirmer et garder ma saisie' }).click()
   await save.click()
   await expect(page.getByRole('button', { name: /Mon brouillon fictif/ })).toBeVisible()
+})
+
+test('preserves a draft across failed automatic reads and retry', async ({ page, app }) => {
+  await seedMonth(app.pool)
+  await page.clock.install()
+  await page.goto('/revenus')
+  await page.getByRole('button', { name: 'Ajouter un revenu' }).click()
+  const dialog = page.getByRole('dialog')
+  const source = dialog.getByLabel('Client ou source')
+  const amount = dialog.getByLabel('Montant en euros')
+  const save = dialog.getByRole('button', { name: 'Ajouter', exact: true })
+  await source.fill('Brouillon après minuit')
+  await amount.fill('31,58')
+  await app.pool.query('INSERT INTO budget_revisions (revision) VALUES (1)')
+  const firstWrite = page.waitForRequest((request) => request.method() === 'POST' && request.url().includes('/_serverFn/'))
+  await save.click()
+  await expect(dialog.getByRole('alert')).toContainText('Le budget a changé')
+  await page.route(SERVER_FUNCTIONS, rejectRead)
+  await page.clock.fastForward(PARIS_ROLLOVER_WINDOW_MS)
+  const retry = dialog.getByRole('button', { name: 'Réessayer' })
+  await expect(retry).toBeVisible()
+  await expect(save).toBeDisabled()
+  await page.unroute(SERVER_FUNCTIONS, rejectRead)
+  await app.pool.query('ALTER TABLE budget_months RENAME TO unavailable_budget_months')
+  try {
+    const failedRead = page.waitForResponse((response) =>
+      response.request().method() === 'GET' && response.url().includes('/_serverFn/'))
+    await retry.click()
+    await failedRead
+    await expect(retry).toBeEnabled()
+    await expect(save).toBeDisabled()
+    await expect(source).toHaveValue('Brouillon après minuit')
+  } finally {
+    await app.pool.query('ALTER TABLE unavailable_budget_months RENAME TO budget_months')
+  }
+  await retry.click()
+  await expect(retry).toBeHidden()
+  await expect(source).toHaveValue('Brouillon après minuit')
+  await expect(amount).toHaveValue('31,58')
+  const lastWrite = page.waitForRequest((request) => request.method() === 'POST' && request.url().includes('/_serverFn/'))
+  await save.click()
+  await expect(page.getByRole('button', { name: /Brouillon après minuit/ })).toBeVisible()
+  const { rows: [{ creation_key: stored }] } = await app.pool.query('SELECT creation_key FROM budget_revisions WHERE creation_key IS NOT NULL')
+  expect((await firstWrite).postData()).toContain(stored)
+  expect((await lastWrite).postData()).toContain(stored)
 })

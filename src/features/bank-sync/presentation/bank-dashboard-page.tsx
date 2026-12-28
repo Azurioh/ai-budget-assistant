@@ -15,6 +15,7 @@ type PageProps = ReturnType<typeof useBankDashboard> & {
   monthlyOperations?: ReactNode
   feedback?: ReactNode
   authorizationNotice?: string
+  writesDisabled?: boolean
 }
 
 /** @param props Owner dashboard view model and URL navigation.
@@ -22,6 +23,7 @@ type PageProps = ReturnType<typeof useBankDashboard> & {
  */
 export function BankDashboardPage(props: PageProps) {
   const { result, action, notice } = props
+  const busy = action !== null || props.writesDisabled === true
   const hasAccounts = result.ok && result.dashboard.accounts.length > 0
   return (
     <main className="bank-page">
@@ -45,7 +47,7 @@ export function BankDashboardPage(props: PageProps) {
                     account={account}
                     balance={props.balance?.(account.id)}
                     historicalLinks={props.historicalLinks?.(account.id)}
-                    busy={action !== null}
+                    busy={busy}
                     syncing={action?.type === 'sync' && action.accountId === account.id}
                     saving={action?.type === 'correct' && action.accountId === account.id}
                     notice={notice?.accountId === account.id ? notice.text : undefined}
@@ -56,9 +58,9 @@ export function BankDashboardPage(props: PageProps) {
                 ))}
               </div>
               <div className="connect-actions">
-                <BankActionButton primary={!hasAccounts} quiet={hasAccounts} type="button" disabled={action !== null}
+                <BankActionButton primary={!hasAccounts} quiet={hasAccounts} type="button" disabled={busy}
                   onClick={() => props.connect('personal')}>Connecter un compte personnel</BankActionButton>
-                <BankActionButton primary={!hasAccounts} quiet={hasAccounts} type="button" disabled={action !== null}
+                <BankActionButton primary={!hasAccounts} quiet={hasAccounts} type="button" disabled={busy}
                   onClick={() => props.connect('professional')}>Connecter un compte professionnel</BankActionButton>
               </div>
               {action?.type === 'connect' && <p role="status">Ouverture de l’autorisation bancaire…</p>}

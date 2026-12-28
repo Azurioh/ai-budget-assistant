@@ -2,7 +2,7 @@ import { BudgetDraftReview } from '@/features/budget/presentation/budget-draft-r
 import { operationAccount } from '@/features/budget/presentation/account-operation-display'
 import { hasUnsavedFields, SAVE_BEFORE_LINK } from '@/features/budget/presentation/has-unsaved-fields'
 import { useCreationKey } from '@/features/budget/presentation/use-creation-key'
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { GlassButton } from '@/components/liquid-glass/glass-button'
 import { GlassDialog, GlassDialogContent, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import type { FixedCharge } from '@/features/budget/domain/budget-records'
@@ -15,9 +15,10 @@ import { DialogField } from '@/shared/ui/dialog-field'
 /** @param props Current snapshot, selected charge and write actions.
  * @returns The add or edit dialog with payment and bank-link actions.
  */
-export function ChargeDialog({ budget, charge, model }: {
+export function ChargeDialog({ budget, charge, model, readNotice }: {
   budget: BudgetDisplay
   charge: FixedCharge | null
+  readNotice?: ReactNode
   model: ReturnType<typeof useChargeActions>
 }) {
   const creationKey = useCreationKey()
@@ -29,7 +30,7 @@ export function ChargeDialog({ budget, charge, model }: {
   const dirty = textChanged
   const savedAmount = charge ? editableEuros(charge.amountCents) : ''
   const { pending, error, change, close, getReturnFocus, draft, current } = model
-  const blocked = pending || draft.confirmRequired || draft.waiting
+  const blocked = model.unavailable || pending || draft.confirmRequired || draft.waiting
   const debits = budget.linkable.filter(({ direction }) => direction === 'debit')
   const suggestion = budget.links.find((match) => match.kind === 'charge' && match.recordId === charge?.id)
   const selected = debits.find(({ id }) => id === (operationId ?? suggestion?.transactionId))
@@ -63,6 +64,7 @@ export function ChargeDialog({ budget, charge, model }: {
     <GlassDialog open onOpenChange={(open) => { if (!open) { close() } }}>
       <GlassDialogContent tint={0.86} className="income-dialog charge-dialog" finalFocus={getReturnFocus}>
         <GlassDialogTitle>{charge ? 'Modifier la charge' : 'Ajouter une charge'}</GlassDialogTitle>
+        {readNotice}
         <form method="post" className="income-form" noValidate onSubmit={submit}
           onChange={(event) => {
             if (charge) {
