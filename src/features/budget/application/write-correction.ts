@@ -1,4 +1,5 @@
 import type { BudgetCommand, BudgetRefusal, BudgetWriteOutcome } from '@/features/budget/application/budget-command'
+import type { CorrectionUndo } from '@/features/budget/application/budget-version'
 import type { BudgetTransaction } from '@/features/budget/application/budget.repository'
 import type { BudgetOperation, OperationCorrection } from '@/features/budget/domain/budget-records'
 
@@ -19,8 +20,9 @@ export async function writeCorrection(params: {
   tx: BudgetTransaction
   today: string
   now: Date
+  undo: CorrectionUndo | null
 }): Promise<BudgetWriteOutcome> {
-  const { command, tx, today, now } = params
+  const { command, tx, today, now, undo } = params
   const id = command.action === 'restore-correction' ? command.record.transactionId : command.transactionId
   const operation = await tx.findOperation({ id, ignoreLinkFor: null })
   if (operation === null) {
@@ -34,6 +36,14 @@ export async function writeCorrection(params: {
   }
   if (operation.currency !== 'EUR') {
     return { ok: false, code: 'OPERATION_NON_EUR' }
+  }
+  if (command.action === 'restore-correction'
+    && !matchesUndo({ undo, id, savingsId: null, previous: command.record })) {
+    return { ok: false, code: 'INVALID_INPUT' }
+  }
+  if (command.action === 'undo-savings-answer'
+    && !matchesUndo({ undo, id, savingsId: command.savingsId, previous: command.previous })) {
+    return { ok: false, code: 'INVALID_INPUT' }
   }
   const previous = await tx.findCorrection(id)
   if (command.action === 'create-savings-answer') {
@@ -53,7 +63,7 @@ export async function writeCorrection(params: {
     if (command.previous?.savingsAccountId === savings.id || (command.previous !== null && command.previous.transactionId !== id)) {
       return { ok: false, code: 'INVALID_INPUT' }
     }
-    const refusal = await validateCorrection({ tx, operation, now, correction: command.previous })
+    const refusal = await validateCorrection({ tx, operation, now, correction: command.previous, restoring: true })
     if (refusal !== null) {
       return { ok: false, code: refusal }
     }
@@ -63,7 +73,7 @@ export async function writeCorrection(params: {
   }
   const record = command.action === 'restore-correction' ? command.record
     : command.correction === null ? null : { ...command.correction, transactionId: id, answeredAt: now }
-  const refusal = await validateCorrection({ tx, operation, now, correction: record })
+  const refusal = await validateCorrection({ tx, operation, now, correction: record, restoring: command.action === 'restore-correction' })
   if (refusal !== null) {
     return { ok: false, code: refusal }
   }
@@ -76,6 +86,7 @@ async function validateCorrection(params: {
   operation: BudgetOperation
   correction: OperationCorrection | null
   now: Date
+  restoring: boolean
 }): Promise<BudgetRefusal | null> {
   const { tx, operation, correction } = params
   if (correction === null) {
@@ -89,7 +100,7 @@ async function validateCorrection(params: {
   }
   if (correction.savingsAccountId !== null) {
     const account = await tx.findSavings(correction.savingsAccountId)
-    if (account === null || account.deletedAt !== null) {
+    if (account === null || (!params.restoring && account.deletedAt !== null)) {
       return 'SAVINGS_ACCOUNT_NOT_FOUND'
     }
   }
@@ -102,4 +113,38 @@ async function storeCorrection(params: { tx: BudgetTransaction; id: string; reco
   } else {
     await params.tx.saveCorrection(params.record)
   }
+}
+
+/** @param params Successful correction write and its original command.
+ * @returns The exact inverse that can be used at the new revision.
+ */
+export function correctionUndoFor({ command, outcome }: {
+  command: BudgetCommand; outcome: Extract<BudgetWriteOutcome, { ok: true }>
+}): CorrectionUndo | undefined {
+  if (command.action === 'create-savings-answer' && outcome.record && 'balanceUpdatedOn' in outcome.record) {
+    return { transactionId: command.transactionId, savingsId: outcome.record.id,
+      previous: serializeCorrection(outcome.previousCorrection ?? null) }
+  }
+  if (command.action === 'correct-operation' && outcome.previous && 'answeredAt' in outcome.previous) {
+    return { transactionId: command.transactionId, savingsId: null, previous: serializeCorrection(outcome.previous) }
+  }
+  return undefined
+}
+
+function serializeCorrection(record: OperationCorrection | null): CorrectionUndo['previous'] {
+  return record === null ? null : { ...record, answeredAt: record.answeredAt.toISOString() }
+}
+
+function matchesUndo({ undo, id, savingsId, previous }: {
+  undo: CorrectionUndo | null; id: string; savingsId: string | null; previous: OperationCorrection | null
+}): boolean {
+  if (undo === null || undo.transactionId !== id || undo.savingsId !== savingsId) {
+    return false
+  }
+  const saved = undo.previous
+  if (previous === null || saved === null) {
+    return previous === saved
+  }
+  return previous.transactionId === saved.transactionId && previous.treatment === saved.treatment
+    && previous.savingsAccountId === saved.savingsAccountId && previous.answeredAt.toISOString() === saved.answeredAt
 }

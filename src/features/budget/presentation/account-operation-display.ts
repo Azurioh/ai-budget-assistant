@@ -27,7 +27,7 @@ export function operationAmount(operation: BudgetOperation) {
  */
 export function operationNote({ operation, savings }: { operation: TreatedOperation; savings: SavingsAccount[] }) {
   const name = savings.find(({ id }) => id === operation.correction?.savingsAccountId)?.name
-  const budgetTreatment = name ? `Épargne (${name}), hors dépenses` : TREATMENT_LABELS[operation.treatment]
+  const budgetTreatment = operation.treatment === 'savings' && name ? `Épargne (${name}), hors dépenses` : TREATMENT_LABELS[operation.treatment]
   const treatment = operation.currency === 'EUR' ? budgetTreatment : 'Devise étrangère, hors calcul'
   if (operation.status === 'pending') {
     return `En attente · ${treatment} · Modifiable après comptabilisation`
@@ -36,4 +36,11 @@ export function operationNote({ operation, savings }: { operation: TreatedOperat
     return `${treatment} · Retire le lien pour la modifier`
   }
   return treatment
+}
+
+/** @param operation The bank operation's account.
+ * @returns The account qualifier for matching otherwise identical operations.
+ */
+export function operationAccount(operation: Pick<BudgetOperation, 'accountKind'>): string {
+  return operation.accountKind === 'professional' ? 'Compte pro' : 'Compte perso'
 }

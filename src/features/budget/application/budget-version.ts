@@ -1,3 +1,4 @@
+import type { OperationCorrection } from '@/features/budget/domain/budget-records'
 import type { BudgetCommand, BudgetWriteOutcome } from '@/features/budget/application/budget-command'
 
 /** The state observed with a monthly snapshot. */
@@ -8,6 +9,13 @@ export type BudgetMutation = { command: BudgetCommand; expected: BudgetVersion; 
 
 /** The date and record necessary to reverse a carry. */
 export type IncomeCarry = { id: string; expectedOn: string }
+
+/** Prior answer that the latest revision is allowed to restore. */
+export type CorrectionUndo = {
+  transactionId: string
+  savingsId: string | null
+  previous: (Omit<OperationCorrection, 'answeredAt'> & { answeredAt: string }) | null
+}
 
 /** Committed results of creation requests, for response-loss retries. */
 export type CreationReceipt = {

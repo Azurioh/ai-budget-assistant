@@ -1,7 +1,7 @@
 import { dayOf, daysInMonth, monthOf, shiftDay } from '@/features/budget/domain/budget-calendar'
 import type { BudgetMonth, FixedCharge, Income } from '@/features/budget/domain/budget-records'
 import { calculateContributions } from '@/features/budget/domain/contributions'
-import type { TreatedOperation } from '@/features/budget/domain/treat-operations'
+import { isMonthlyOperation, type TreatedOperation } from '@/features/budget/domain/treat-operations'
 
 const CENTS_PER_EURO = 100
 
@@ -46,7 +46,7 @@ export function calculateBudget(params: {
   let otherCurrencyCount = 0
   const contributionPayments = []
   for (const operation of operations) {
-    if (monthOf(operation.effectiveOn) !== settings.month || operation.effectiveOn > today) {
+    if (!isMonthlyOperation({ operation, month: settings.month, today })) {
       continue
     }
     if (operation.currency !== 'EUR') {
@@ -61,7 +61,8 @@ export function calculateBudget(params: {
     }
     const net = spendingFor(operation)
     spendingCents += net
-    spendingByDate.set(operation.effectiveOn, (spendingByDate.get(operation.effectiveOn) ?? 0) + net)
+    const spendingDate = operation.effectiveOn > today ? today : operation.effectiveOn
+    spendingByDate.set(spendingDate, (spendingByDate.get(spendingDate) ?? 0) + net)
   }
 
   const savingsCents = Math.max(settings.plannedSavingsCents, movedSavingsCents)

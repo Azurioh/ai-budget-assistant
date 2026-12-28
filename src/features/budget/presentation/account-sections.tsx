@@ -1,5 +1,5 @@
 import { GlassButton } from '@/components/liquid-glass/glass-button'
-import { operationAmount, operationNote } from '@/features/budget/presentation/account-operation-display'
+import { operationAccount, operationAmount, operationNote } from '@/features/budget/presentation/account-operation-display'
 import { dayLabel, euros, monthLabel, operationCountLabel, type BudgetDisplay } from '@/features/budget/presentation/budget-display'
 import type { useAccountActions } from '@/features/budget/presentation/use-account-actions'
 import { AmountRow } from '@/shared/ui/amount-row'
@@ -49,7 +49,7 @@ export function MonthlyAccountOperations({ budget, model }: SectionProps) {
               return <li key={operation.id} className="account-question">
                 <div className="amount-row">
                   <span className="amount-who"><b>{operation.label ?? 'Virement'}</b><small>
-                    {dayLabel(operation.effectiveOn)} · {operationNote({ operation, savings: budget.savings })}
+                    {dayLabel(operation.effectiveOn)} · {operationAccount(operation)} · {operationNote({ operation, savings: budget.savings })}
                   </small></span>
                   <span className="amount-number">{operationAmount(operation)}</span>
                 </div>
@@ -74,9 +74,8 @@ export function MonthlyAccountOperations({ budget, model }: SectionProps) {
           const canEdit = operation.status === 'booked' && !operation.linked && operation.currency === 'EUR'
           const suggested = matches.has(operation.id) ? ' · Lien à confirmer' : ''
           const editHint = canEdit ? ' · Modifier le traitement' : ''
-          const account = operation.accountKind === 'professional' ? 'Compte pro' : 'Compte perso'
           return <AmountRow key={operation.id} name={operation.label ?? 'Opération bancaire'}
-            note={`${dayLabel(operation.effectiveOn)} · ${account} · ${operationNote({ operation, savings: budget.savings })}${suggested}${editHint}`}
+            note={`${dayLabel(operation.effectiveOn)} · ${operationAccount(operation)} · ${operationNote({ operation, savings: budget.savings })}${suggested}${editHint}`}
             value={operationAmount(operation)}
             onClick={canEdit ? (event) => { model.open({ event, target: { type: 'operation', id: operation.id } }) } : undefined} />
         })}

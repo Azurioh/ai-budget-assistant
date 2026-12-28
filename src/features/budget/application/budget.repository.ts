@@ -1,4 +1,4 @@
-import type { CreationReceipt, IncomeCarry } from '@/features/budget/application/budget-version'
+import type { CorrectionUndo, CreationReceipt, IncomeCarry } from '@/features/budget/application/budget-version'
 import type {
   AccountBalance, BudgetMonth, BudgetOperation, CurrentAccount, FixedCharge, Income, OperationCorrection, SavingsAccount,
 } from '@/features/budget/domain/budget-records'
@@ -18,9 +18,9 @@ export interface BudgetSnapshot {
 
 /** Storage operations sharing one transaction for validation and mutation. */
 export interface BudgetTransaction {
-  readRevision(): Promise<{ revision: number; carry: IncomeCarry | null }>
+  readRevision(): Promise<{ revision: number; carry: IncomeCarry | null; correctionUndo: CorrectionUndo | null }>
   findCreation(params: { key: string; content: string }): Promise<Omit<CreationReceipt, 'key' | 'content'> | 'conflict' | null>
-  appendRevision(params: { revision: number; carry?: IncomeCarry; creation?: CreationReceipt }): Promise<void>
+  appendRevision(params: { revision: number; carry?: IncomeCarry; correctionUndo?: CorrectionUndo; creation?: CreationReceipt }): Promise<void>
   openMonth(params: { month: string; now: Date }): Promise<BudgetMonth>
   saveMonth(record: BudgetMonth): Promise<void>
   readIncomes(month: string): Promise<Income[]>

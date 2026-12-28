@@ -1,3 +1,5 @@
+import { operationAccount } from '@/features/budget/presentation/account-operation-display'
+import { hasUnsavedFields, SAVE_BEFORE_LINK } from '@/features/budget/presentation/has-unsaved-fields'
 import { useCreationKey } from '@/features/budget/presentation/use-creation-key'
 import { useId, useState, type FormEvent } from 'react'
 import { GlassButton } from '@/components/liquid-glass/glass-button'
@@ -20,8 +22,11 @@ export function ChargeDialog({ budget, charge, model }: {
   const creationKey = useCreationKey()
   const [validation, setValidation] = useState<Extract<ReturnType<typeof buildChargeSave>, { ok: false }> | null>(null)
   const [operationId, setOperationId] = useState<string | null>(null)
+  const [textChanged, setTextChanged] = useState(false)
   const errorId = useId()
   const linked = charge?.transactionId != null
+  const dirty = textChanged
+  const savedAmount = charge ? editableEuros(charge.amountCents) : ''
   const { pending, error, change, close, getReturnFocus } = model
   const debits = budget.linkable.filter(({ direction }) => direction === 'debit')
   const suggestion = budget.links.find((match) => match.kind === 'charge' && match.recordId === charge?.id)
@@ -47,7 +52,7 @@ export function ChargeDialog({ budget, charge, model }: {
   }
 
   function link() {
-    if (charge && selected) {
+    if (charge && selected && !dirty) {
       void change({ command: { action: 'link-charge', id: charge.id, transactionId: selected.id }, message: 'Charge liée' })
     }
   }
@@ -56,7 +61,13 @@ export function ChargeDialog({ budget, charge, model }: {
     <GlassDialog open onOpenChange={(open) => { if (!open) { close() } }}>
       <GlassDialogContent tint={0.86} className="income-dialog charge-dialog" finalFocus={getReturnFocus}>
         <GlassDialogTitle>{charge ? 'Modifier la charge' : 'Ajouter une charge'}</GlassDialogTitle>
-        <form method="post" className="income-form" noValidate onSubmit={submit}>
+        <form method="post" className="income-form" noValidate onSubmit={submit}
+          onChange={(event) => {
+            if (charge) {
+              setTextChanged(hasUnsavedFields({ form: new FormData(event.currentTarget),
+                saved: { name: charge.name, amount: savedAmount, day: String(charge.day), paid: !linked && charge.paidOn !== null } }))
+            }
+          }}>
           <fieldset className="income-form-fields" disabled={pending}>
             <DialogField label="Nom de la charge">
               <input name="name" required autoComplete="off" defaultValue={charge?.name}
@@ -65,7 +76,7 @@ export function ChargeDialog({ budget, charge, model }: {
             </DialogField>
             <DialogField label="Montant en euros">
               <input name="amount" required inputMode="decimal" readOnly={linked}
-                defaultValue={charge ? editableEuros(charge.amountCents) : ''}
+                defaultValue={savedAmount}
                 aria-invalid={validation?.field === 'amount' || undefined}
                 aria-describedby={validation?.field === 'amount' ? errorId : undefined} />
             </DialogField>
@@ -77,9 +88,10 @@ export function ChargeDialog({ budget, charge, model }: {
             <label className="income-received">
               <input type="checkbox" name="paid" defaultChecked={charge?.paidOn != null} disabled={linked} /> Payée
             </label>
+            {charge && dirty && <small className="dialog-field">{SAVE_BEFORE_LINK}</small>}
             {charge && linked && <div className="dialog-field">
               <small>Charge liée à une opération. Délie-la pour modifier le montant ou le paiement.</small>
-              <GlassButton type="button" className="budget-action" disabled={pending}
+              <GlassButton type="button" className="budget-action" disabled={pending || dirty}
                 onClick={() => { void change({ command: { action: 'unlink-charge', id: charge.id }, message: 'Charge déliée' }) }}>
                 Délier l’opération
               </GlassButton>
@@ -89,11 +101,11 @@ export function ChargeDialog({ budget, charge, model }: {
                 <select value={selected?.id ?? ''} onChange={(event) => { setOperationId(event.currentTarget.value) }}>
                   <option value="">Choisir une opération</option>
                   {debits.map((operation) => <option key={operation.id} value={operation.id}>
-                    {dayLabel(operation.effectiveOn)} · {euros(operation.amountCents)} · {operation.label ?? 'Débit'}
+                    {dayLabel(operation.effectiveOn)} · {operationAccount(operation)} · {euros(operation.amountCents)} · {operation.label ?? 'Débit'}
                   </option>)}
                 </select>
               </DialogField>
-              <GlassButton type="button" className="budget-action" disabled={pending || !selected} onClick={link}>
+              <GlassButton type="button" className="budget-action" disabled={pending || dirty || !selected} onClick={link}>
                 {selected && suggestion?.transactionId === selected.id ? 'Confirmer le lien' : 'Lier l’opération'}
               </GlassButton>
             </div>}

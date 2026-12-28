@@ -1,9 +1,9 @@
 import type { BudgetRepository, BudgetSnapshot, BudgetTransaction } from '@/features/budget/application/budget.repository'
-import type { CreationReceipt, IncomeCarry } from '@/features/budget/application/budget-version'
+import type { CorrectionUndo, CreationReceipt, IncomeCarry } from '@/features/budget/application/budget-version'
 import type { BudgetMonth } from '@/features/budget/domain/budget-records'
 
 type Run = { accountId: string; finishedAt: Date; successful: boolean }
-type State = Omit<BudgetSnapshot, 'settings'> & { months: BudgetMonth[]; runs: Run[]; carry: IncomeCarry | null; creations: CreationReceipt[] }
+type State = Omit<BudgetSnapshot, 'settings'> & { months: BudgetMonth[]; runs: Run[]; carry: IncomeCarry | null; correctionUndo: CorrectionUndo | null; creations: CreationReceipt[] }
 
 /** Transactional in-memory budget repository for server tests. */
 export class InMemoryBudgetRepository implements BudgetRepository {
@@ -14,7 +14,7 @@ export class InMemoryBudgetRepository implements BudgetRepository {
   /** @param seed The fixtures known before a command runs. */
   constructor(seed: Partial<State> = {}) {
     this.state = structuredClone({
-      months: [], incomes: [], charges: [], savings: [], operations: [], corrections: [], accounts: [], balances: [], runs: [], carry: null, creations: [], revision: 0,
+      months: [], incomes: [], charges: [], savings: [], operations: [], corrections: [], accounts: [], balances: [], runs: [], carry: null, correctionUndo: null, creations: [], revision: 0,
       ...seed,
     })
   }
@@ -53,7 +53,7 @@ export class InMemoryBudgetRepository implements BudgetRepository {
 function transaction(params: { state: State; generateId: () => string }): BudgetTransaction {
   const { state, generateId } = params
   return {
-    readRevision: async () => ({ revision: state.revision, carry: state.carry }),
+    readRevision: async () => ({ revision: state.revision, carry: state.carry, correctionUndo: state.correctionUndo }),
     findCreation: async ({ key, content }) => {
       const receipt = state.creations.find((candidate) => candidate.key === key)
       if (receipt === undefined) {
@@ -61,9 +61,10 @@ function transaction(params: { state: State; generateId: () => string }): Budget
       }
       return receipt.content === content ? receipt : 'conflict'
     },
-    appendRevision: async ({ revision, carry, creation }) => {
+    appendRevision: async ({ revision, carry, correctionUndo, creation }) => {
       state.revision = revision
       state.carry = carry ?? null
+      state.correctionUndo = correctionUndo ?? null
       if (creation !== undefined) {
         state.creations.push(creation)
       }
@@ -74,7 +75,10 @@ function transaction(params: { state: State; generateId: () => string }): Budget
         return current
       }
       const latest = state.months.filter((row) => row.month < month).toSorted((a, b) => b.month.localeCompare(a.month))[0]
-      const settings = { activity: 'bnc', incomeTaxIncluded: true, plannedSavingsCents: 0, ...latest, month, createdAt: now } satisfies BudgetMonth
+      const settings: BudgetMonth = {
+        activity: latest?.activity ?? 'bnc', incomeTaxIncluded: latest?.incomeTaxIncluded ?? true,
+        plannedSavingsCents: latest?.plannedSavingsCents ?? 0, month, createdAt: now,
+      }
       state.months.push(settings)
       state.charges.push(...state.charges.filter((row) => row.month === latest?.month)
         .map((row) => ({ ...row, month, id: generateId(), paidOn: null, transactionId: null })))

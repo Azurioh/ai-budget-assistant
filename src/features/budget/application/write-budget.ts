@@ -1,8 +1,8 @@
 import type { BudgetCommand, BudgetWriteOutcome, BudgetWriteResult } from '@/features/budget/application/budget-command'
-import { isBudgetCreation, type BudgetMutation, type IncomeCarry } from '@/features/budget/application/budget-version'
+import { isBudgetCreation, type BudgetMutation } from '@/features/budget/application/budget-version'
 import type { BudgetRepository, BudgetTransaction } from '@/features/budget/application/budget.repository'
 import { writeCharge } from '@/features/budget/application/write-charge'
-import { writeCorrection } from '@/features/budget/application/write-correction'
+import { correctionUndoFor, writeCorrection } from '@/features/budget/application/write-correction'
 import { writeCurrentBalance } from '@/features/budget/application/write-current-balance'
 import { writeIncome } from '@/features/budget/application/write-income'
 import { writeSavings } from '@/features/budget/application/write-savings'
@@ -39,7 +39,7 @@ export function writeBudget(params: { mutation: BudgetMutation; repository: Budg
     if (expected.month !== month || expected.revision !== current.revision) {
       return { ok: false, code: 'STALE_BUDGET' }
     }
-    const outcome = await applyCommand({ command, tx, now, today, carry: current.carry })
+    const outcome = await applyCommand({ command, tx, now, today, current })
     if (!outcome.ok) {
       return outcome
     }
@@ -48,15 +48,15 @@ export function writeBudget(params: { mutation: BudgetMutation; repository: Budg
       ? { id: outcome.previous.id, expectedOn: outcome.previous.expectedOn }
       : undefined
     const creation = creationKey !== undefined && content !== null ? { key: creationKey, content, outcome, version } : undefined
-    await tx.appendRevision({ revision: version.revision, carry, creation })
+    await tx.appendRevision({ revision: version.revision, carry, creation, correctionUndo: correctionUndoFor({ command, outcome }) })
     return { ...outcome, version }
   })
 }
 
 async function applyCommand(params: {
-  command: BudgetCommand; tx: BudgetTransaction; now: Date; today: string; carry: IncomeCarry | null
+  command: BudgetCommand; tx: BudgetTransaction; now: Date; today: string; current: Awaited<ReturnType<BudgetTransaction['readRevision']>>
 }): Promise<BudgetWriteOutcome> {
-  const { command, tx, now, today, carry } = params
+  const { command, tx, now, today, current } = params
   switch (command.action) {
     case 'save-settings': {
       const previous = await tx.openMonth({ month: monthOf(today), now })
@@ -77,7 +77,7 @@ async function applyCommand(params: {
     case 'link-income':
     case 'unlink-income':
     case 'undo-report-income':
-      return writeIncome({ command, tx, today, now, carry })
+      return writeIncome({ command, tx, today, now, carry: current.carry })
     case 'save-charge':
     case 'restore-charge':
     case 'delete-charge':
@@ -92,7 +92,7 @@ async function applyCommand(params: {
     case 'restore-correction':
     case 'create-savings-answer':
     case 'undo-savings-answer':
-      return writeCorrection({ command, tx, today, now })
+      return writeCorrection({ command, tx, today, now, undo: current.correctionUndo })
     case 'save-balance':
     case 'restore-balance':
     case 'delete-balance':

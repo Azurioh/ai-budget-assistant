@@ -373,6 +373,9 @@ details {
 }
 
 .budget-inline-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--target-min);
   color: var(--mark);
   text-underline-offset: .15em;
 }
@@ -1080,12 +1083,6 @@ button.amount-row:active {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--space-5) var(--space-13);
-}
-
-.account-question-link {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: var(--target-min);
 }
 
 .account-questions {

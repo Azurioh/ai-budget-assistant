@@ -4,7 +4,7 @@ import { calculateBudget } from '@/features/budget/domain/calculate-budget'
 import { calculateCurrentAccountBalance } from '@/features/budget/domain/current-account-balance'
 import { suggestLinks } from '@/features/budget/domain/link-suggestions'
 import { transferQuestions } from '@/features/budget/domain/transfer-questions'
-import { treatOperations } from '@/features/budget/domain/treat-operations'
+import { isMonthlyOperation, treatOperations } from '@/features/budget/domain/treat-operations'
 import type { DateProvider } from '@/shared/providers/date.provider'
 import { parisDate } from '@/shared/providers/paris-date'
 
@@ -23,7 +23,7 @@ export async function readBudget(params: { repository: BudgetRepository; clock: 
   const { settings, incomes, charges, operations, corrections, accounts, balances } = snapshot
   const savings = snapshot.savings.filter((account) => account.deletedAt === null)
   const treated = treatOperations({ operations, corrections, savings })
-  const monthlyOperations = treated.filter((operation) => monthOf(operation.effectiveOn) === month && operation.effectiveOn <= today)
+  const monthlyOperations = treated.filter((operation) => isMonthlyOperation({ operation, month, today }))
   const currentIncomes = incomes.filter((income) => monthOf(income.expectedOn) === month)
   const previousUnreceived = incomes.filter((income) => monthOf(income.expectedOn) === previousMonth && income.receivedOn === null)
   const earliest = shiftDay({ date: month, days: -MANUAL_LINK_LOOKBACK })

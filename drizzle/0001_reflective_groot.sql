@@ -22,6 +22,7 @@ CREATE TABLE "budget_months" (
 --> statement-breakpoint
 CREATE TABLE "budget_revisions" (
 	"revision" integer PRIMARY KEY NOT NULL,
+	"correction_undo" jsonb,
 	"carry" jsonb,
 	"creation_key" uuid,
 	"creation" jsonb,

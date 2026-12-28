@@ -9,7 +9,7 @@ export const LOCK_BUDGET = sql`select pg_advisory_xact_lock(621617, 1)`
  * @returns Latest revision and, if applicable, the carry it can reverse.
  */
 export async function readBudgetRevision(db: NodePgDatabase) {
-  const [last] = await db.select({ revision: budgetRevisions.revision, carry: budgetRevisions.carry })
+  const [last] = await db.select({ revision: budgetRevisions.revision, carry: budgetRevisions.carry, correctionUndo: budgetRevisions.correctionUndo })
     .from(budgetRevisions).orderBy(desc(budgetRevisions.revision)).limit(1)
-  return last ?? { revision: 0, carry: null }
+  return last ?? { revision: 0, carry: null, correctionUndo: null }
 }

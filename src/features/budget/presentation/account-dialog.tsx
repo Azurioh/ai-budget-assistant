@@ -3,7 +3,7 @@ import { GlassButton } from '@/components/liquid-glass/glass-button'
 import { GlassDialog, GlassDialogContent, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import type { OperationCorrection } from '@/features/budget/domain/budget-records'
 import { AccountAmountForm } from '@/features/budget/presentation/account-amount-form'
-import { operationAmount } from '@/features/budget/presentation/account-operation-display'
+import { operationAccount, operationAmount } from '@/features/budget/presentation/account-operation-display'
 import { dayLabel, type BudgetDisplay } from '@/features/budget/presentation/budget-display'
 import type { useAccountActions } from '@/features/budget/presentation/use-account-actions'
 
@@ -47,7 +47,7 @@ export function AccountDialog({ target, budget, model }: { target: Target; budge
           ? <AccountAmountForm target={target} model={model} cancel={newSavings ? () => { setNewSavings(false) } : close} />
           : <div className="operation-choices">
             {operation ? <>
-              <p>{operation.label ?? 'Opération bancaire'} · {dayLabel(operation.effectiveOn)} · {operationAmount(operation)}</p>
+              <p>{operation.label ?? 'Opération bancaire'} · {dayLabel(operation.effectiveOn)} · {operationAccount(operation)} · {operationAmount(operation)}</p>
               {budget.savings.map((account) => <GlassButton key={account.id} className="budget-action" type="button" disabled={pending}
                 onClick={() => { answer({ treatment: 'savings', savingsAccountId: account.id }) }}>Épargne · {account.name}</GlassButton>)}
               {operation.direction === 'debit' && <GlassButton className="budget-action" type="button" disabled={pending}

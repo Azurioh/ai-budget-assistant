@@ -1,3 +1,5 @@
+import { editableEuros } from '@/features/budget/presentation/typed-euros'
+import { hasUnsavedFields, SAVE_BEFORE_LINK } from '@/features/budget/presentation/has-unsaved-fields'
 import { nextMonth, shiftDay } from '@/features/budget/domain/budget-calendar'
 import { useCreationKey } from '@/features/budget/presentation/use-creation-key'
 import { useId, useState, type FormEvent } from 'react'
@@ -24,7 +26,7 @@ const HINTS = new Map([
   ['probable', 'Tu penses le recevoir. Affiché, pas compté.'],
   ['uncertain', 'Encore trop incertain. Affiché, pas compté.'],
 ])
-const CENTS_PER_EURO = 100
+
 
 /** @param props Current snapshot, selected income and write actions.
  * @returns The add or edit dialog with its associated bank-link controls.
@@ -41,8 +43,12 @@ export function IncomeDialog({ budget, income, model }: {
   const [received, setReceived] = useState(income?.receivedOn != null)
   const [validation, setValidation] = useState<{ amount: boolean; message: string } | null>(null)
   const [operationId, setOperationId] = useState('')
+  const [textChanged, setTextChanged] = useState(false)
   const errorId = useId()
   const linked = income?.transactionId != null
+  const dirty = textChanged || (income !== null && (certainty !== income.certainty
+    || accountKind !== income.accountKind || received !== (income.receivedOn !== null)))
+  const savedAmount = income ? editableEuros(income.amountCents) : ''
   const { pending, error, change, close, getReturnFocus } = model
   const credits = budget.linkable.filter((operation) => operation.direction === 'credit' && operation.accountKind === income?.accountKind)
   const suggestion = budget.links.find((match) => match.kind === 'income' && match.recordId === income?.id)
@@ -65,7 +71,7 @@ export function IncomeDialog({ budget, income, model }: {
   }
 
   function link() {
-    if (income && activeOperation) {
+    if (income && activeOperation && !dirty) {
       void change({
         command: { action: 'link-income', id: income.id, transactionId: activeOperation.id },
         message: 'Revenu lié', markedReceived: income.receivedOn === null,
@@ -77,14 +83,20 @@ export function IncomeDialog({ budget, income, model }: {
     <GlassDialog open onOpenChange={(open) => { if (!open) { close() } }}>
       <GlassDialogContent tint={0.86} className="income-dialog" finalFocus={getReturnFocus}>
         <GlassDialogTitle>{income ? 'Modifier le revenu' : 'Ajouter un revenu'}</GlassDialogTitle>
-        <form method="post" className="income-form" noValidate onSubmit={submit}>
+        <form method="post" className="income-form" noValidate onSubmit={submit}
+          onChange={(event) => {
+            if (income) {
+              setTextChanged(hasUnsavedFields({ form: new FormData(event.currentTarget),
+                saved: { source: income.source, amount: savedAmount, expectedOn: income.expectedOn } }))
+            }
+          }}>
           <fieldset className="income-form-fields" disabled={pending}>
             <DialogField label="Client ou source">
               <input name="source" required autoComplete="off" defaultValue={income?.source} />
             </DialogField>
             <DialogField label="Montant en euros">
               <input name="amount" required inputMode="decimal" readOnly={linked}
-                defaultValue={income ? (income.amountCents / CENTS_PER_EURO).toFixed(2).replace('.', ',') : ''}
+                defaultValue={savedAmount}
                 aria-invalid={validation?.amount || undefined} aria-describedby={validation?.amount ? errorId : undefined} />
               {validation?.amount && <small className="income-error" id={errorId} role="alert">{validation.message}</small>}
             </DialogField>
@@ -107,9 +119,10 @@ export function IncomeDialog({ budget, income, model }: {
               <input type="checkbox" checked={received} disabled={linked || pending}
                 onChange={(event) => { setReceived(event.target.checked) }} /> Reçu
             </label>
+            {income && dirty && <small className="dialog-field">{SAVE_BEFORE_LINK}</small>}
             {income && linked && <div className="dialog-field">
               <small>Revenu lié à une opération. Délie-la pour modifier le montant ou le compte.</small>
-              <GlassButton type="button" className="budget-action" disabled={pending}
+              <GlassButton type="button" className="budget-action" disabled={pending || dirty}
                 onClick={() => { void change({ command: { action: 'unlink-income', id: income.id }, message: 'Revenu délié' }) }}>
                 Délier l’opération
               </GlassButton>
@@ -124,7 +137,7 @@ export function IncomeDialog({ budget, income, model }: {
                   </option>)}
                 </select>
               </DialogField>
-              <GlassButton type="button" className="budget-action" disabled={pending || !activeOperation} onClick={link}>
+              <GlassButton type="button" className="budget-action" disabled={pending || dirty || !activeOperation} onClick={link}>
                 {suggestion?.transactionId === activeOperation?.id && activeOperation ? 'Confirmer le lien' : 'Lier l’opération'}
               </GlassButton>
             </div>}

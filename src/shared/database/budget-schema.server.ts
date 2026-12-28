@@ -99,6 +99,7 @@ type SavedCorrection = Omit<typeof operationCorrections.$inferSelect, 'answeredA
 /** Committed budget revisions and optional data for exact creation replay or carry undo. */
 export const budgetRevisions = pgTable('budget_revisions', {
   revision: integer('revision').primaryKey(),
+  correctionUndo: jsonb('correction_undo').$type<{ transactionId: string; savingsId: string | null; previous: SavedCorrection | null }>(),
   carry: jsonb('carry').$type<{ id: string; expectedOn: string }>(),
   creationKey: uuid('creation_key').unique(),
   creation: jsonb('creation').$type<{

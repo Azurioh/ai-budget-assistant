@@ -1,4 +1,4 @@
-import { shiftDay } from '@/features/budget/domain/budget-calendar'
+import { monthOf, shiftDay } from '@/features/budget/domain/budget-calendar'
 import type { BudgetOperation, OperationCorrection, SavingsAccount } from '@/features/budget/domain/budget-records'
 import { isCardPayment, looksLikeTransfer, namesUrssaf } from '@/features/budget/domain/operation-label'
 
@@ -115,4 +115,14 @@ function findPartner(params: {
     }
   }
   return candidates.toSorted((a, b) => a.id.localeCompare(b.id))[0]
+}
+
+/** @param params Operation and the current Paris month and day.
+ * @returns Whether the operation affects the month so far, including pending debit holds.
+ */
+export function isMonthlyOperation({ operation, month, today }: {
+  operation: BudgetOperation; month: string; today: string
+}): boolean {
+  return monthOf(operation.effectiveOn) === month && (operation.effectiveOn <= today
+    || (operation.status === 'pending' && operation.direction === 'debit'))
 }

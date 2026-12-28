@@ -34,9 +34,12 @@ export class DrizzleBudgetTransaction implements BudgetTransaction {
   }
 
   /** @inheritdoc */
-  async appendRevision({ revision, carry, creation }: Parameters<BudgetTransaction['appendRevision']>[0]) {
+  async appendRevision({ revision, carry, correctionUndo, creation }: Parameters<BudgetTransaction['appendRevision']>[0]) {
+    if (revision > 1) {
+      await this.db.update(budgetRevisions).set({ correctionUndo: null }).where(eq(budgetRevisions.revision, revision - 1))
+    }
     await this.db.insert(budgetRevisions).values({
-      revision, carry, creationKey: creation?.key, creation: creation && storeCreation(creation),
+      revision, carry, correctionUndo, creationKey: creation?.key, creation: creation && storeCreation(creation),
     })
   }
 

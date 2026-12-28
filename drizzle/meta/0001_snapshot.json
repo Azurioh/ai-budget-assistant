@@ -1,5 +1,5 @@
 {
-  "id": "bd151b8b-20bc-4086-b2b3-c2b0f63fd66c",
+  "id": "9df971eb-02d8-479b-ab4e-b7433aca45da",
   "prevId": "5045014e-9881-4b8a-be90-f015c4cdc539",
   "version": "7",
   "dialect": "postgresql",
@@ -663,6 +663,12 @@
           "type": "integer",
           "primaryKey": true,
           "notNull": true
+        },
+        "correction_undo": {
+          "name": "correction_undo",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "carry": {
           "name": "carry",

@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm'
+import { isNotNull, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { accounts, authAttempts, connections, syncRuns, transactions } from '@/shared/database/bank-sync-schema.server'
 import { LOCK_BUDGET, readBudgetRevision } from '@/shared/database/budget-revision.server'
@@ -16,6 +16,7 @@ export async function deleteBankData(db: NodePgDatabase): Promise<'wiped' | 'vac
     await tx.insert(budgetRevisions).values({ revision: revision + 1 })
     await tx.update(budgetRevisions).set({ creation: null, creationKey: null })
       .where(sql`${budgetRevisions.creation} ? 'previousCorrection'`)
+    await tx.update(budgetRevisions).set({ correctionUndo: null }).where(isNotNull(budgetRevisions.correctionUndo))
     await tx.delete(operationCorrections)
     await tx.delete(accountBalances)
     await tx.delete(transactions)

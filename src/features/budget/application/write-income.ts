@@ -25,6 +25,11 @@ export async function writeIncome(params: {
   if (command.action !== 'report-income' && previous !== null && monthOf(previous.expectedOn) !== currentMonth) {
     return { ok: false, code: 'INCOME_OUTSIDE_MONTH' }
   }
+  const receivedOn = command.action === 'restore-income' ? command.record.receivedOn
+    : command.action === 'save-income' ? command.fields.receivedOn : null
+  if (receivedOn !== null && receivedOn > today) {
+    return { ok: false, code: 'INVALID_INPUT' }
+  }
   if (command.action === 'restore-income') {
     if (monthOf(command.record.expectedOn) !== currentMonth) {
       return { ok: false, code: 'INCOME_OUTSIDE_MONTH' }

@@ -263,3 +263,61 @@ describe('write isolation', () => {
     await expect(apply({ action: 'undo-report-income', id: INCOME_ID }, 1)).resolves.toMatchObject({ ok: true, record: old })
   })
 })
+
+describe('review regressions', () => {
+  it('counts future-dated pending debits this month and buckets them on today without offering a link', async () => {
+    const { getServices } = setup({ charges: [], incomes: [{ ...INCOME, id: INCOME_ID, amountCents: 150_000, transactionId: null, createdAt: NOW }], operations: [
+      { ...DEBIT, id: OPERATION_ID, effectiveOn: '2026-10-15', status: 'pending', amountCents: 5_000 },
+      { ...DEBIT, id: OTHER_ACCOUNT, effectiveOn: '2026-10-15', status: 'booked', amountCents: 9_000 },
+      { ...DEBIT, id: ACCOUNT_ID, effectiveOn: '2026-11-01', status: 'pending', amountCents: 8_000 },
+    ] })
+    const result = await handleReadBudget(getServices)
+    if (!result.ok) {
+      expect.unreachable('Budget read failed')
+    }
+    expect(result.budget.operations.map(({ id }) => id)).toEqual([OPERATION_ID])
+    expect(result.budget.linkable).toEqual([])
+    expect(result.budget.calculation.spendingCents).toBe(5_000)
+    expect(result.budget.calculation.curve?.[14]).toMatchObject({ day: 14, spendingCents: 5_000 })
+    expect(result.budget.calculation.curve?.[15]).toMatchObject({ day: 15, spendingCents: 0 })
+  })
+
+  it('refuses future receipt dates on save and restore while accepting Paris today', async () => {
+    const { write, read } = setup()
+    const before = await read()
+    const fields = { ...INCOME, receivedOn: '2026-10-15' }
+    await expect(write({ action: 'save-income', id: INCOME_ID, fields })).resolves.toMatchObject({ ok: false })
+    await expect(write({ action: 'restore-income', record: {
+      ...fields, id: INCOME_ID, transactionId: null, createdAt: NOW,
+    } })).resolves.toMatchObject({ ok: false })
+    expect(await read()).toEqual(before)
+    await expect(write({ action: 'save-income', id: INCOME_ID, fields: { ...fields, receivedOn: TODAY } }))
+      .resolves.toMatchObject({ ok: true })
+  })
+
+  it.each(['existing', 'new'])('undoes a %s answer to the exact prior deleted savings account', async (kind) => {
+    const { write, read } = setup({ operations: [{ ...DEBIT, id: OPERATION_ID }] })
+    const answer = { action: 'correct-operation', transactionId: OPERATION_ID, correction: {
+      treatment: 'savings', savingsAccountId: SAVINGS_ID,
+    } }
+    await expect(write(answer)).resolves.toMatchObject({ ok: true })
+    await expect(write({ action: 'delete-savings', id: SAVINGS_ID })).resolves.toMatchObject({ ok: true })
+    const earlier = (await read()).corrections[0]
+    const change = kind === 'new'
+      ? { action: 'create-savings-answer', transactionId: OPERATION_ID, fields: { name: 'Projet neuf', balanceCents: 0 } }
+      : { ...answer, correction: { treatment: 'spending', savingsAccountId: null } }
+    const result = await write(change)
+    if (!result.ok || !result.record) {
+      expect.unreachable('Cannot change treatment')
+    }
+    const inverse = kind === 'new' && 'id' in result.record
+      ? { action: 'undo-savings-answer', transactionId: OPERATION_ID, savingsId: result.record.id, previous: earlier }
+      : { action: 'restore-correction', record: earlier }
+    const forged = { ...earlier, answeredAt: instant('2026-10-13T10:00:00Z') }
+    await expect(write(kind === 'new' ? { ...inverse, previous: forged } : { ...inverse, record: forged }))
+      .resolves.toMatchObject({ ok: false })
+    await expect(write(inverse)).resolves.toMatchObject({ ok: true })
+    expect((await read()).corrections).toEqual([earlier])
+    await expect(write(answer)).resolves.toEqual({ ok: false, code: 'SAVINGS_ACCOUNT_NOT_FOUND' })
+  })
+})

@@ -26,7 +26,7 @@ export function ledgerParts(budget: BudgetDisplay): Part[] {
       })) },
     { id: 'contributions', name: settings.incomeTaxIncluded ? 'Cotisations et impôt' : 'Cotisations', cents: contributions.deductedCents,
       note: `${rate} de ${euros(contributions.receivedCents)}`,
-      lines: [{ id: 'received', name: 'Revenus pro reçus', note: `Taux appliqué : ${rate}, formation comprise`, cents: contributions.deductedCents },
+      lines: [{ id: 'received', name: 'Revenus pro reçus', note: `Taux appliqué : ${rate}, formation comprise`, cents: contributions.receivedCents },
         ...calculation.contributionPayments.map((payment) => ({
           id: payment.id, name: 'Payé à l’URSSAF, avec l’argent déjà mis de côté',
           note: dayLabel(payment.effectiveOn), cents: payment.amountCents,
