@@ -70,8 +70,10 @@ export function useBankDashboard({ result, refresh }: { result: DashboardResult;
   async function sync(accountId: string) {
     setAction({ type: 'sync', accountId })
     setNotice(null)
+    let succeeded = false
     try {
       const synced = await syncConnectedAccount({ data: { accountId } })
+      succeeded = synced.ok
       if (!synced.ok) {
         setNotice({ accountId, text: bankErrorMessage({ code: synced.code, fallback: SYNC_ERROR }) })
       }
@@ -81,6 +83,7 @@ export function useBankDashboard({ result, refresh }: { result: DashboardResult;
     } finally {
       setAction(null)
     }
+    return succeeded
   }
 
   async function correct(params: { accountId: string; kind: AccountKind }) {

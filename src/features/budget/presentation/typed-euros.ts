@@ -9,6 +9,12 @@ const GROUP_SEPARATOR = /[ \u00a0\u202f]/g
 export const typedEuros = z.string().trim().regex(AMOUNT_FORMAT).transform(toCents)
   .pipe(z.int().min(0).max(MAX_CENTS))
 
+const BALANCE_FORMAT = new RegExp(`^-?${AMOUNT_FORMAT.source.slice(1)}`)
+
+/** Validates a bank balance with an optional negative sign. */
+export const typedBalanceEuros = z.string().trim().regex(BALANCE_FORMAT).transform((amount) =>
+  amount.startsWith('-') ? -toCents(amount.slice(1)) : toCents(amount)).pipe(z.int().min(-MAX_CENTS).max(MAX_CENTS))
+
 /** @param cents The exact integer amount.
  * @returns Euros with a decimal comma for editing.
  */

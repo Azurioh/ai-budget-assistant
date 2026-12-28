@@ -1,5 +1,5 @@
 import { BankActionButton } from '@/features/bank-sync/presentation/bank-action-button'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import type { AccountKind } from '@/shared/domain/account-kind'
 import type { DashboardAccount, DashboardSyncRun } from '@/features/bank-sync/application/ports/bank-dashboard.repository'
 import { BankAccountObservations } from '@/features/bank-sync/presentation/bank-account-observations'
@@ -48,6 +48,7 @@ export function BankAccountCard(props: {
   busy: boolean
   saving: boolean
   syncing: boolean
+  balance?: ReactNode
   notice?: string
   connect: (kind: AccountKind) => void
   sync: (id: string) => void
@@ -57,6 +58,7 @@ export function BankAccountCard(props: {
   const syncing = props.syncing || account.lastRun?.status === 'running'
   const reconnect = !account.accessActive || RECONNECT_CODES.has(account.lastRun?.errorCode ?? '')
   const failed = account.lastRun?.status === 'failed' || account.lastRun?.status === 'interrupted'
+  const showDetails = reconnect || failed || syncing || props.notice !== undefined
   const syncLabel = failed ? 'Relancer la synchronisation' : 'Synchroniser le compte'
 
   function saveKind(event: FormEvent<HTMLFormElement>) {
@@ -71,27 +73,33 @@ export function BankAccountCard(props: {
     <article className="panel account">
       <div>
         <h3>{bankAccountName(account)}</h3>
-        <p>Expiration de l’accès : {bankDate(account.validUntil)}</p>
-        {account.sharedConnection && <p>La connexion bancaire est partagée avec un autre compte.</p>}
       </div>
-      <form className="kind-form" onSubmit={saveKind}>
-        <label>
-          Type de compte{account.kindSetByOwner ? ' (modifié manuellement)' : ''}
-          <select key={account.kind} name={KIND_FIELD} defaultValue={account.kind} disabled={props.busy}>
-            <option value="personal">Personnel</option>
-            <option value="professional">Professionnel</option>
-          </select>
-        </label>
-        <BankActionButton type="submit" disabled={props.busy}>{props.saving ? 'Enregistrement…' : 'Enregistrer le type'}</BankActionButton>
-      </form>
-      <div role="status">
-        <LastSync run={account.lastRun} />
-        {props.notice && <p>{props.notice}</p>}
-      </div>
-      {reconnect
-        ? <BankActionButton type="button" disabled={props.busy || syncing} onClick={() => props.connect(account.kind)}>Reconnecter le compte</BankActionButton>
-        : <BankActionButton type="button" disabled={props.busy || syncing} onClick={() => props.sync(account.id)}>{syncing ? 'Synchronisation…' : syncLabel}</BankActionButton>}
-      <BankAccountObservations account={account} />
+      {props.balance}
+      <details className="bank-account-details" open={showDetails || undefined}>
+        <summary>Synchronisation et accès bancaire</summary>
+        <div className="section">
+          <p>Expiration de l’accès : {bankDate(account.validUntil)}</p>
+          {account.sharedConnection && <p>La connexion bancaire est partagée avec un autre compte.</p>}
+          <form className="kind-form" onSubmit={saveKind}>
+            <label>
+              Type de compte{account.kindSetByOwner ? ' (modifié manuellement)' : ''}
+              <select key={account.kind} name={KIND_FIELD} defaultValue={account.kind} disabled={props.busy}>
+                <option value="personal">Personnel</option>
+                <option value="professional">Professionnel</option>
+              </select>
+            </label>
+            <BankActionButton type="submit" disabled={props.busy}>{props.saving ? 'Enregistrement…' : 'Enregistrer le type'}</BankActionButton>
+          </form>
+          <div role="status">
+            <LastSync run={account.lastRun} />
+            {props.notice && <p>{props.notice}</p>}
+          </div>
+          {reconnect
+            ? <BankActionButton type="button" disabled={props.busy || syncing} onClick={() => props.connect(account.kind)}>Reconnecter le compte</BankActionButton>
+            : <BankActionButton type="button" disabled={props.busy || syncing} onClick={() => props.sync(account.id)}>{syncing ? 'Synchronisation…' : syncLabel}</BankActionButton>}
+          <BankAccountObservations account={account} />
+        </div>
+      </details>
     </article>
   )
 }

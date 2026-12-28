@@ -1026,3 +1026,98 @@ button.amount-row:active {
     grid-row: 2;
   }
 }
+
+.bank-account-stack {
+  display: grid;
+  min-inline-size: 0;
+  align-content: start;
+  gap: var(--space-34);
+}
+
+.bank-account-details > summary {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--target-min);
+  cursor: pointer;
+  color: var(--mark);
+  gap: var(--space-8);
+}
+
+.bank-account-details > summary::before {
+  content: '▸' / '';
+}
+
+.bank-account-details[open] > summary::before {
+  content: '▾' / '';
+}
+
+.current-balance h4 {
+  margin: 0;
+}
+
+.current-balance > p + p {
+  margin-block-start: var(--space-3);
+}
+
+.current-balance > button, .current-balance > div, .accounts-savings > button {
+  margin-block-start: var(--space-8);
+}
+
+.accounts-savings h2 {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-5) var(--space-13);
+}
+
+.account-question-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--target-min);
+}
+
+.account-questions {
+  border-block-end: 1px solid var(--line);
+  padding-block: var(--space-13);
+  scroll-margin-block-start: var(--space-21);
+}
+
+.account-question-actions, .operation-choices {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.account-question {
+  padding-block-end: var(--space-8);
+}
+
+.current-balance .budget-action, .accounts-savings .budget-action,
+.account-question-actions > button, .operation-choices .budget-action {
+  white-space: normal;
+  block-size: auto;
+  padding-block: var(--space-8);
+}
+
+.accounts-dialog {
+  overflow-wrap: anywhere;
+}
+
+.accounts-dialog > button {
+  min-block-size: var(--target-min);
+  min-inline-size: var(--target-min);
+}
+
+.bank-page .budget-feedback {
+  position: fixed;
+  inset-inline: var(--space-13);
+  inset-block-end: max(89px, calc(env(safe-area-inset-bottom) + 89px));
+  z-index: 20;
+  max-inline-size: 500px;
+  margin-inline: auto;
+  padding: var(--space-13);
+  background: var(--panel);
+}
+
+.bank-columns > [aria-labelledby="transactions-title"] {
+  grid-column: 1 / -1;
+}

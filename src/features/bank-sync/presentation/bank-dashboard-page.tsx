@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { BankActionButton } from '@/features/bank-sync/presentation/bank-action-button'
 import type { DashboardQuery } from '@/features/bank-sync/application/ports/bank-dashboard.repository'
 import { BankAccountCard } from '@/features/bank-sync/presentation/bank-account-card'
@@ -5,7 +6,14 @@ import { BANK_DATA_UNAVAILABLE } from '@/features/bank-sync/presentation/bank-da
 import { BankTransactions } from '@/features/bank-sync/presentation/bank-transactions'
 import type { useBankDashboard } from '@/features/bank-sync/presentation/use-bank-dashboard'
 
-type PageProps = ReturnType<typeof useBankDashboard> & { query: DashboardQuery; setQuery: (query: DashboardQuery) => void }
+type PageProps = ReturnType<typeof useBankDashboard> & {
+  query: DashboardQuery
+  setQuery: (query: DashboardQuery) => void
+  balance?: (accountId: string) => ReactNode
+  savings?: ReactNode
+  monthlyOperations?: ReactNode
+  feedback?: ReactNode
+}
 
 /** @param props Owner dashboard view model and URL navigation.
  * @returns The account cards, observations and current transaction page.
@@ -23,30 +31,35 @@ export function BankDashboardPage(props: PageProps) {
       </div>
       {result.ok ? (
         <div className="bank-columns">
-          <section className="section" aria-labelledby="accounts-title">
-            <h2 id="accounts-title">Comptes bancaires</h2>
-            <div className="connect-actions">
-              <BankActionButton primary type="button" disabled={action !== null} onClick={() => props.connect('personal')}>Connecter un compte personnel</BankActionButton>
-              <BankActionButton type="button" disabled={action !== null} onClick={() => props.connect('professional')}>Connecter un compte professionnel</BankActionButton>
-            </div>
-            {action?.type === 'connect' && <p role="status">Ouverture de l’autorisation bancaire…</p>}
-            {result.dashboard.accounts.length === 0 && <p>Connectez un compte pour consulter ses opérations.</p>}
-            <div className="accounts">
-              {result.dashboard.accounts.map((account) => (
-                <BankAccountCard
-                  key={account.id}
-                  account={account}
-                  busy={action !== null}
-                  syncing={action?.type === 'sync' && action.accountId === account.id}
-                  saving={action?.type === 'correct' && action.accountId === account.id}
-                  notice={notice?.accountId === account.id ? notice.text : undefined}
-                  connect={props.connect}
-                  sync={props.sync}
-                  correct={props.correct}
-                />
-              ))}
-            </div>
-          </section>
+          <div className="bank-account-stack">
+            <section className="section" aria-labelledby="accounts-title">
+              <h2 id="accounts-title">Comptes courants</h2>
+              <div className="connect-actions">
+                <BankActionButton primary type="button" disabled={action !== null} onClick={() => props.connect('personal')}>Connecter un compte personnel</BankActionButton>
+                <BankActionButton type="button" disabled={action !== null} onClick={() => props.connect('professional')}>Connecter un compte professionnel</BankActionButton>
+              </div>
+              {action?.type === 'connect' && <p role="status">Ouverture de l’autorisation bancaire…</p>}
+              {result.dashboard.accounts.length === 0 && <p>Connectez un compte pour consulter ses opérations.</p>}
+              <div className="accounts">
+                {result.dashboard.accounts.map((account) => (
+                  <BankAccountCard
+                    key={account.id}
+                    account={account}
+                    balance={props.balance?.(account.id)}
+                    busy={action !== null}
+                    syncing={action?.type === 'sync' && action.accountId === account.id}
+                    saving={action?.type === 'correct' && action.accountId === account.id}
+                    notice={notice?.accountId === account.id ? notice.text : undefined}
+                    connect={props.connect}
+                    sync={props.sync}
+                    correct={props.correct}
+                  />
+                ))}
+              </div>
+            </section>
+            {props.savings}
+          </div>
+          {props.monthlyOperations}
           <BankTransactions dashboard={result.dashboard} query={props.query} setQuery={props.setQuery} />
         </div>
       ) : (
@@ -55,6 +68,7 @@ export function BankDashboardPage(props: PageProps) {
           <BankActionButton type="button" disabled={action !== null} onClick={props.retryRead}>{action ? 'Nouvelle tentative…' : 'Réessayer'}</BankActionButton>
         </section>
       )}
+      {props.feedback}
     </main>
   )
 }

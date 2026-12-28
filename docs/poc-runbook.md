@@ -19,6 +19,48 @@ Use the POC on the owner's Mac with FileVault enabled and a user-owned device on
 
 If the bank rate-limits the connection, wait six hours. If this delays the first full fetch past the history window, authorize again after the wait. To raise the limit, set `BANK_PSU_IP` to the owner's public IP in the ignored `.env` and restart the app. If the bank returns HTTP 422 with `PSU_HEADER_NOT_PROVIDED`, remove `BANK_PSU_IP` from `.env` and restart the app so it sends neither PSU header.
 
+## Try the monthly budget branch
+
+By hand, after row 5. Commands work in zsh and fish. Run them in this branch's folder unless stated otherwise.
+
+1. Open a draft pull request and wait for both CI jobs to pass. Stop here if the `database` job fails.
+2. Stop the running app with Ctrl+C in its terminal. Leave the database running.
+3. Copy the settings file from the folder of the current app, replacing the placeholder:
+
+   ```sh
+   cp '/path/to/current/app/.env' .env
+   chmod 600 .env
+   pnpm install --frozen-lockfile
+   ```
+
+4. Save the database, then check that the copy can be read. It contains bank data; `dumps/` is ignored by git.
+
+   ```sh
+   mkdir -p dumps
+   chmod 700 dumps
+   docker compose --project-name budget-poc exec -T postgres pg_dump -U budget_poc -Fc budget_poc > dumps/before-budget.dump
+   docker compose --project-name budget-poc exec -T postgres pg_restore --list < dumps/before-budget.dump
+   ```
+
+5. Count the operations, migrate, and count again. The two numbers must be equal.
+
+   ```sh
+   docker compose --project-name budget-poc exec -T postgres psql -U budget_poc -d budget_poc -c 'select count(*) from transactions'
+   pnpm db:migrate
+   docker compose --project-name budget-poc exec -T postgres psql -U budget_poc -d budget_poc -c 'select count(*) from transactions'
+   ```
+
+6. Build and start. The existing Tailscale Serve rule still applies, since the port is the same.
+
+   ```sh
+   pnpm build
+   pnpm start
+   ```
+
+7. Open the app on the phone and the laptop. Type the month's income, charges and savings, and confirm the suggested matches. In Comptes, answer the questions about transfers, type both current account balances, and check how each operation is counted. Compare the remaining amount with a calculation by hand.
+8. To go back, stop the app and start the previous version from its folder. The new tables do not disturb it. **Do not run the previous version's `pnpm poc:wipe`: it deletes the whole volume, typed data included.**
+9. When satisfied, move `dumps/before-budget.dump` to the Trash.
+
 ## Remove POC data
 
 Stop the app, keep the POC database running, and run `pnpm poc:wipe`.

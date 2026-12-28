@@ -16,6 +16,11 @@ export function BudgetNotices({ budget, showMatches }: { budget: BudgetDisplay; 
         <p>Taux {contributions.rateYear}, à confirmer pour {contributions.applicableYear}</p>}
       {otherCurrencyCount > 0 &&
         <p>{operationCountLabel(otherCurrencyCount)} en devise étrangère hors calcul.</p>}
+      {showMatches && budget.questionCount > 0 && <p>
+        <Link className="budget-inline-link account-question-link" to="/comptes" search={{ page: 1 }} hash="virements-a-classer">
+          {operationCountLabel(budget.questionCount)} à classer
+        </Link>
+      </p>}
       {showMatches && links.length > 0 && (
         <p>{incomeMatches
           ? <Link className="budget-inline-link" to="/revenus">À confirmer ({links.length})</Link>
