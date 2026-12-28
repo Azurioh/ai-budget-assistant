@@ -9,11 +9,8 @@ test('commits the slider on release and keeps an exact amount above its maximum'
   const exact = page.getByLabel('Montant exact en euros')
   const saved = async () => (await app.pool.query('SELECT planned_savings_cents FROM budget_months')).rows[0].planned_savings_cents
   await expect(track.locator('canvas')).toHaveCSS('visibility', 'hidden')
-  await track.scrollIntoViewIfNeeded()
-  const box = await track.boundingBox()
-  expect(box).not.toBeNull()
+  const box = await hoverSliderTrack(track, 0.4)
   const y = box.y + box.height / 2
-  await page.mouse.move(box.x + box.width * 0.4, y)
   await page.mouse.down()
   await page.mouse.move(box.x + box.width * 0.6, y, { steps: 4 })
   await expect(slider).not.toHaveValue('0')
@@ -165,10 +162,7 @@ test('requires review of a savings change made during a slider drag', async ({ p
   const track = page.locator('.charges-slider [data-slot="slider-track"]')
   const exact = page.getByLabel('Montant exact en euros')
   await expect(track.locator('canvas')).toHaveCSS('visibility', 'hidden')
-  await track.scrollIntoViewIfNeeded()
-  const box = await track.boundingBox()
-  expect(box).not.toBeNull()
-  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height / 2)
+  await hoverSliderTrack(track, 0.6)
   await page.mouse.down()
   await expect(page.locator('.charges-slider input[type="range"]')).toHaveValue('300')
   await app.pool.query('UPDATE budget_months SET planned_savings_cents = 40000')
@@ -182,3 +176,12 @@ test('requires review of a savings change made during a slider drag', async ({ p
   await expect(page.getByText('Épargne prévue enregistrée', { exact: true })).toBeVisible()
   expect((await app.pool.query('SELECT planned_savings_cents FROM budget_months')).rows[0].planned_savings_cents).toBe(30000)
 })
+
+async function hoverSliderTrack(track, fraction) {
+  const box = await track.boundingBox()
+  expect(box).not.toBeNull()
+  await track.hover({ position: { x: box.width * fraction, y: box.height / 2 } })
+  const visibleBox = await track.boundingBox()
+  expect(visibleBox).not.toBeNull()
+  return visibleBox
+}

@@ -36,6 +36,8 @@ test('all visible links and navigation tabs have at least 44 px of height on all
       await expectTapTargets(page, 'Mois · Relevé')
       await page.getByRole('radio', { name: 'Rythme' }).click()
       await expect(page.getByRole('link', { name: 'Revenus sûrs' })).toBeVisible()
+    } else {
+      await expect(page.getByRole('heading', { name: section, exact: true })).toBeVisible()
     }
     await expectTapTargets(page, section)
   }

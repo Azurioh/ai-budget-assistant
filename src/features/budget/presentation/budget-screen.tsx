@@ -34,7 +34,13 @@ export function BudgetScreen(props: BudgetScreenProps) {
   const model = useIncomeActions({ budget, refresh, unavailable, write })
   const readNotice = unavailable ? <BudgetReadNotice refresh={refresh} /> : null
   const { editing, notice, pending, error, open, screen, change, undo } = model
-  const [view, setView] = useState<MonthView>(props.page === 'month' ? props.initialView : 'releve')
+  const initialView = props.page === 'month' ? props.initialView : 'releve'
+  const [view, setView] = useState<MonthView>(initialView)
+  const [loadedView, setLoadedView] = useState(initialView)
+  if (loadedView !== initialView) {
+    setLoadedView(initialView)
+    setView(initialView)
+  }
   const [savingView, setSavingView] = useState(false)
   const [viewError, setViewError] = useState(false)
 
