@@ -10,6 +10,8 @@ export default defineConfig({
   use: {
     browserName: 'chromium',
     headless: true,
+    // Software WebGL stalls the browser on the glass shaders in headless CI.
+    launchOptions: { args: ['--disable-webgl'] },
     locale: 'fr-FR',
     timezoneId: 'Europe/Paris',
     screenshot: 'only-on-failure',
