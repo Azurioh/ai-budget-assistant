@@ -1,3 +1,4 @@
+import { useLaptopLayout } from '@/shared/ui/use-laptop-layout'
 import type { MouseEventHandler } from 'react'
 import { GlassButton } from '@/components/liquid-glass/glass-button'
 import { AddIncomeButton } from '@/features/budget/presentation/add-income-button'
@@ -22,54 +23,59 @@ export function IncomePage({ budget, add, open, report, pending }: {
   report: (id: string) => void
   pending: boolean
 }) {
+  const laptop = useLaptopLayout()
   const { calculation } = budget
   const estimate = estimatedContributionNote(budget)
   const suggested = new Set(budget.links.filter(({ kind }) => kind === 'income').map(({ recordId }) => recordId))
+  const overview = (
+    <div key="overview" className="income-overview">
+      <header className="income-heading">
+        <h1>Revenus</h1>
+        <p>{euros(calculation.sureCents)} sûrs · {monthLabel(budget.settings.month)}, {sureIncomeNote(calculation)}.</p>
+        {estimate && <p>{estimate}</p>}
+        <p>Reste à dépenser <strong className="amount-number">{euros(calculation.remainingCents)}</strong></p>
+      </header>
+      <AddIncomeButton onClick={add} />
+      <BudgetNotices budget={budget} />
+    </div>
+  )
+  const [sure, probable, uncertain] = GROUPS.map(({ certainty, name, note, total }) => {
+    const incomes = budget.incomes.filter((income) => income.certainty === certainty)
+    return (
+      <section className="budget-block income-group" key={certainty}>
+        <h2>{name}<span className="amount-number">{euros(calculation[total])}</span></h2>
+        <p className="budget-subtle">{note}</p>
+        {incomes.length > 0
+          ? <ul className="amount-list">{incomes.map((income) =>
+            <AmountRow key={income.id} name={income.source} value={euros(income.amountCents)}
+              note={<>{incomeDate(income)}, compte {income.accountKind === 'professional' ? 'pro' : 'perso'}
+                {suggested.has(income.id) && <><br />À confirmer</>}</>}
+              onClick={(event) => { open({ event, income }) }} />)}</ul>
+          : <p className="budget-subtle">Aucun revenu ici. Ajoutes-en un ou change la certitude d’un autre.</p>}
+      </section>
+    )
+  })
+  const previous = budget.previousUnreceived.length > 0 && (
+    <section key="previous" className="budget-block">
+      <h2>Pas encore reçus le mois dernier</h2>
+      <ul className="amount-list">
+        {budget.previousUnreceived.map((income) => (
+          <li className="income-report" key={income.id}>
+            <span className="amount-who"><b>{income.source}</b><small>Attendu le {dayLabel(income.expectedOn)}</small></span>
+            <span className="amount-number">{euros(income.amountCents)}</span>
+            <GlassButton type="button" className="budget-action" disabled={pending}
+              aria-label={`Reporter ${income.source}`} onClick={() => { report(income.id) }}>Reporter</GlassButton>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
   return (
     <div className="budget-page income-page">
-      <div className="income-overview">
-        <header className="income-heading">
-          <h1>Revenus</h1>
-          <p>{euros(calculation.sureCents)} sûrs · {monthLabel(budget.settings.month)}, {sureIncomeNote(calculation)}.</p>
-          {estimate && <p>{estimate}</p>}
-          <p>Reste à dépenser <strong className="amount-number">{euros(calculation.remainingCents)}</strong></p>
-        </header>
-        <AddIncomeButton onClick={add} />
-        <BudgetNotices budget={budget} />
-      </div>
-      <div className="income-groups">
-        {GROUPS.map(({ certainty, name, note, total }) => {
-          const incomes = budget.incomes.filter((income) => income.certainty === certainty)
-          return (
-            <section className="budget-block income-group" key={certainty}>
-              <h2>{name}<span className="amount-number">{euros(calculation[total])}</span></h2>
-              <p className="budget-subtle">{note}</p>
-              {incomes.length > 0
-                ? <ul className="amount-list">{incomes.map((income) =>
-                  <AmountRow key={income.id} name={income.source} value={euros(income.amountCents)}
-                    note={<>{incomeDate(income)}, compte {income.accountKind === 'professional' ? 'pro' : 'perso'}
-                      {suggested.has(income.id) && <><br />À confirmer</>}</>}
-                    onClick={(event) => { open({ event, income }) }} />)}</ul>
-                : <p className="budget-subtle">Aucun revenu ici. Ajoutes-en un ou change la certitude d’un autre.</p>}
-            </section>
-          )
-        })}
-        {budget.previousUnreceived.length > 0 && (
-          <section className="budget-block">
-            <h2>Pas encore reçus le mois dernier</h2>
-            <ul className="amount-list">
-              {budget.previousUnreceived.map((income) => (
-                <li className="income-report" key={income.id}>
-                  <span className="amount-who"><b>{income.source}</b><small>Attendu le {dayLabel(income.expectedOn)}</small></span>
-                  <span className="amount-number">{euros(income.amountCents)}</span>
-                  <GlassButton type="button" className="budget-action" disabled={pending}
-                    aria-label={`Reporter ${income.source}`} onClick={() => { report(income.id) }}>Reporter</GlassButton>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-      </div>
+      {laptop ? <>
+        <div className="income-column">{overview}{probable}{uncertain}</div>
+        <div className="income-column">{sure}{previous}</div>
+      </> : <>{overview}{sure}{probable}{uncertain}{previous}</>}
     </div>
   )
 }

@@ -20,9 +20,11 @@ export function MonthUpcoming({ budget, open }: { budget: BudgetDisplay; open: O
   return (
     <section className="budget-block">
       <h2>D’ici la fin du mois</h2>
-      <ul className="amount-list">{upcoming.map(({ id, date, name, amount, income }) =>
+      {upcoming.length === 0
+        ? <p className="budget-subtle">Rien de prévu d’ici la fin du mois.</p>
+        : <ul className="amount-list">{upcoming.map(({ id, date, name, amount, income }) =>
         <AmountRow key={id} name={name} note={dayLabel(date)} value={amount}
-          onClick={income ? (event) => { open({ event, income }) } : undefined} />)}</ul>
+          onClick={income ? (event) => { open({ event, income }) } : undefined} />)}</ul>}
     </section>
   )
 }
@@ -31,6 +33,7 @@ export function MonthUpcoming({ budget, open }: { budget: BudgetDisplay; open: O
  * @returns Income excluded from the sure total.
  */
 export function MonthMaybe({ budget, open }: { budget: BudgetDisplay; open: OpenIncome }) {
+  const emptyNote = budget.incomes.length === 0 ? 'Aucun revenu n’a encore été saisi.' : 'Tous tes revenus du mois sont sûrs.'
   const maybe = budget.incomes.filter(({ certainty }) => certainty !== 'sure')
   return (
     <section className="budget-block">
@@ -39,7 +42,7 @@ export function MonthMaybe({ budget, open }: { budget: BudgetDisplay; open: Open
         ? <ul className="amount-list">{maybe.map((income) =>
           <AmountRow key={income.id} name={income.source} note={income.certainty === 'probable' ? 'Probable' : 'Incertain'}
             value={euros(income.amountCents)} onClick={(event) => { open({ event, income }) }} />)}</ul>
-        : <p className="budget-subtle">Tous tes revenus du mois sont sûrs.</p>}
+        : <p className="budget-subtle">{emptyNote}</p>}
     </section>
   )
 }

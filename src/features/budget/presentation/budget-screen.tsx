@@ -2,7 +2,6 @@ import { BudgetReadNotice } from '@/features/budget/presentation/budget-notices'
 import { useParisDayRefresh } from '@/features/budget/presentation/use-paris-day-refresh'
 import { useState, type MouseEvent } from 'react'
 import { GlassButton } from '@/components/liquid-glass/glass-button'
-import { GlassCard } from '@/components/liquid-glass/glass-card'
 import { GlassTabs } from '@/components/liquid-glass/glass-tabs'
 import { IncomeDialog } from '@/features/budget/presentation/income-dialog'
 import { IncomePage } from '@/features/budget/presentation/income-page'
@@ -75,14 +74,14 @@ export function BudgetScreen(props: BudgetScreenProps) {
     <main className="budget-screen" ref={screen} tabIndex={-1}>
       {!editing && readNotice}
       {(notice || (!editing && error) || viewError) && (
-        <GlassCard className="budget-feedback" live={false}>
+        <div className="budget-feedback">
           {notice && <div className="budget-feedback-row">
             <p role="status">{notice.text}</p>
             {notice.undo && <GlassButton type="button" className="budget-action" onClick={undo} disabled={pending || unavailable}>Annuler</GlassButton>}
           </div>}
           {!editing && error && <p className="income-error" role="alert">{error}</p>}
           {viewError && <p role="alert">Impossible de mémoriser cette vue. Réessaie.</p>}
-        </GlassCard>
+        </div>
       )}
       {props.page === 'income'
         ? <IncomePage budget={budget} add={add} open={open} report={report} pending={pending || unavailable} />
