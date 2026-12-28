@@ -129,8 +129,9 @@ test('aligns the ledger panels on a phone and balances both columns on a laptop'
   await expectColumns(page.locator('.income-column').first(), page.locator('.income-column').last())
 
   await sectionControl(page, 'Charges').click()
-  await expect(page.locator('.charges-columns h2')).toHaveText([/^Charges fixes/, /^Cotisations/, /^Épargne prévue/])
+  await expect(page.locator('.charges-columns h2')).toHaveText([/^Charges fixes/, /^Épargne prévue/, /^Cotisations/])
   await page.getByText('Modifier mes cotisations', { exact: true }).click()
+  expect(await bottom(page.locator('.charges-fixed'))).toBeLessThan((await page.locator('.charges-savings').boundingBox()).y)
   await expectColumns(page.locator('.charges-savings'), page.locator('.charges-contributions'))
 })
 

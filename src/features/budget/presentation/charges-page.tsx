@@ -61,7 +61,10 @@ export function ChargesPage({ budget, refresh, unavailable = false }: {
     <main className="budget-screen budget-page charges-page" ref={screen} tabIndex={-1}>
       {!editing && readNotice}
       <div className="charges-columns">
-        {laptop ? [heading, fixed, contributions, savings] : [heading, contributions, savings, fixed]}
+        {laptop ? <>
+          <div className="charges-main-column">{heading}{fixed}{savings}</div>
+          {contributions}
+        </> : [heading, contributions, savings, fixed]}
       </div>
       {(notice || (!editing && error) || (!editing && pending)) && <div className="budget-feedback">
         {notice && <div className="budget-feedback-row">
