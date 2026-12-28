@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useRouter } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import { operationCountLabel, type BudgetDisplay } from '@/features/budget/presentation/budget-display'
 
 /** @param props The current month and whether to show its matches.
@@ -33,11 +33,12 @@ export function BudgetNotices({ budget, showMatches }: { budget: BudgetDisplay; 
   )
 }
 
-/** @returns The public budget storage error. */
-export function BudgetUnavailable() {
-  const router = useRouter()
+/** @param refresh Reads the current route again.
+ * @returns The public budget storage error.
+ */
+export function BudgetUnavailable({ refresh }: { refresh: () => Promise<void> }) {
   return <main className="budget-page"><h1>Budget indisponible</h1><p role="alert">Impossible de lire le budget pour le moment.</p>
-    <button className="budget-action" type="button" onClick={() => { void router.invalidate() }}>Réessayer</button>
+    <button className="budget-action" type="button" onClick={() => { void refresh() }}>Réessayer</button>
   </main>
 }
 

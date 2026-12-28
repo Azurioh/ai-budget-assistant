@@ -112,7 +112,7 @@ test('switches navigation at 1024 px and keeps four keyboard-accessible items wi
   await expectCurrentSection(page, 'Charges')
   await page.setViewportSize({ width: 390, height: 800 })
   await sectionControl(page, 'Comptes').press('Enter')
-  await expect(page).toHaveURL(/\/comptes$/)
+  await expect(page).toHaveURL(/\/comptes\?page=1$/)
   await expectCurrentSection(page, 'Comptes')
 })
 

@@ -55,6 +55,7 @@ test('blocks dirty links, refreshes candidates after a save and undoes a link', 
   await expect(dialog.getByRole('button', { name: 'Délier l’opération' })).toBeDisabled()
   await dialog.getByRole('button', { name: 'Fermer' }).click()
   await page.getByRole('button', { name: 'Annuler', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('Modification annulée')
   await page.getByRole('button', { name: /Client fictif/ }).click()
   await expect(dialog.getByRole('button', { name: 'Confirmer le lien' })).toBeEnabled()
 })

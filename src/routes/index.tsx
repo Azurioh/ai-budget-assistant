@@ -21,10 +21,11 @@ export const Route = createFileRoute('/')({
 function Month() {
   const { snapshot, unavailable } = useBudgetRead<NonNullable<Awaited<ReturnType<typeof loadMonth>>>>(Route.useLoaderData())
   const router = useRouter()
+  const refresh = () => router.invalidate({ filter: ({ routeId }) => routeId === Route.id, sync: true })
   if (!snapshot) {
-    return <BudgetUnavailable />
+    return <BudgetUnavailable refresh={refresh} />
   }
-  return <BudgetScreen page="month" budget={snapshot.budget} initialView={snapshot.view} unavailable={unavailable} refresh={() => router.invalidate({ sync: true })} />
+  return <BudgetScreen page="month" budget={snapshot.budget} initialView={snapshot.view} unavailable={unavailable} refresh={refresh} />
 }
 
 async function loadMonth() {

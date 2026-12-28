@@ -12,8 +12,9 @@ export const Route = createFileRoute('/revenus')({
 function Revenus() {
   const { snapshot: budget, unavailable } = useBudgetRead(Route.useLoaderData())
   const router = useRouter()
+  const refresh = () => router.invalidate({ filter: ({ routeId }) => routeId === Route.id, sync: true })
   if (!budget) {
-    return <BudgetUnavailable />
+    return <BudgetUnavailable refresh={refresh} />
   }
-  return <BudgetScreen page="income" budget={budget} unavailable={unavailable} refresh={() => router.invalidate({ sync: true })} />
+  return <BudgetScreen page="income" budget={budget} unavailable={unavailable} refresh={refresh} />
 }

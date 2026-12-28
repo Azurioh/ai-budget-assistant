@@ -8,6 +8,7 @@ const APP_TITLE = 'Assistant budget'
 /** Defines the HTML document shared by the application routes. */
 export const Route = createRootRoute({
   loader: () => getTheme(),
+  shouldReload: false,
   head: () => ({
     meta: [
       { charSet: 'utf-8' },

@@ -1,3 +1,4 @@
+import { useCallback } from 'react'
 import { BudgetReadNotice } from '@/features/budget/presentation/budget-notices'
 import { useBudgetRead, readBudgetSnapshot } from '@/features/budget/presentation/use-budget-read'
 import { HistoricalIncomeLinks } from '@/features/budget/presentation/historical-income-links'
@@ -42,8 +43,8 @@ function Comptes() {
   const dashboard = lastBank?.result.ok ? lastBank.result.dashboard : null
   const query = Route.useSearch()
   const navigate = Route.useNavigate()
-  const bank = useBankDashboard({ result: loaded.bank.result, refresh: router.invalidate })
-  const refresh = () => router.invalidate({ sync: true })
+  const refresh = useCallback(() => router.invalidate({ filter: ({ routeId }) => routeId === Route.id, sync: true }), [router])
+  const bank = useBankDashboard({ result: loaded.bank.result, refresh })
   const readNotice = budget && unavailable ? <BudgetReadNotice refresh={refresh} /> : null
   const historyAvailable = lastBank?.query.account === query.account && lastBank?.query.page === query.page
 
@@ -73,7 +74,7 @@ function Comptes() {
       monthlyOperations={budget
         ? <MonthlyAccountOperations budget={budget} model={model} />
         : <div><p role="alert">Impossible d’afficher les soldes et les opérations du mois.</p>
-          <button type="button" className="budget-action" onClick={() => { void router.invalidate() }}>Réessayer</button></div>}
+          <button type="button" className="budget-action" onClick={() => { void refresh() }}>Réessayer</button></div>}
       feedback={<>
         {!model.editing && readNotice}
         <AccountFeedback {...model} />
