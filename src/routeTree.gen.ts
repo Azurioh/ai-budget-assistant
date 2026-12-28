@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ChargesRouteImport } from './routes/charges'
 import { Route as ComptesRouteImport } from './routes/comptes'
 import { Route as RevenusRouteImport } from './routes/revenus'
 import { Route as ApiBankCallbackRouteImport } from './routes/api/bank/callback'
@@ -17,6 +18,11 @@ import { Route as ApiBankCallbackRouteImport } from './routes/api/bank/callback'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChargesRoute = ChargesRouteImport.update({
+  id: '/charges',
+  path: '/charges',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ComptesRoute = ComptesRouteImport.update({
@@ -37,12 +43,14 @@ const ApiBankCallbackRoute = ApiBankCallbackRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/charges': typeof ChargesRoute
   '/comptes': typeof ComptesRoute
   '/revenus': typeof RevenusRoute
   '/api/bank/callback': typeof ApiBankCallbackRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/charges': typeof ChargesRoute
   '/comptes': typeof ComptesRoute
   '/revenus': typeof RevenusRoute
   '/api/bank/callback': typeof ApiBankCallbackRoute
@@ -50,20 +58,28 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/charges': typeof ChargesRoute
   '/comptes': typeof ComptesRoute
   '/revenus': typeof RevenusRoute
   '/api/bank/callback': typeof ApiBankCallbackRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/comptes' | '/revenus' | '/api/bank/callback'
+  fullPaths: '/' | '/charges' | '/comptes' | '/revenus' | '/api/bank/callback'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/comptes' | '/revenus' | '/api/bank/callback'
-  id: '__root__' | '/' | '/comptes' | '/revenus' | '/api/bank/callback'
+  to: '/' | '/charges' | '/comptes' | '/revenus' | '/api/bank/callback'
+  id:
+    | '__root__'
+    | '/'
+    | '/charges'
+    | '/comptes'
+    | '/revenus'
+    | '/api/bank/callback'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ChargesRoute: typeof ChargesRoute
   ComptesRoute: typeof ComptesRoute
   RevenusRoute: typeof RevenusRoute
   ApiBankCallbackRoute: typeof ApiBankCallbackRoute
@@ -76,6 +92,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/charges': {
+      id: '/charges'
+      path: '/charges'
+      fullPath: '/charges'
+      preLoaderRoute: typeof ChargesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/comptes': {
@@ -104,6 +127,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ChargesRoute: ChargesRoute,
   ComptesRoute: ComptesRoute,
   RevenusRoute: RevenusRoute,
   ApiBankCallbackRoute: ApiBankCallbackRoute,

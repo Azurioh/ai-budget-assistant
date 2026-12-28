@@ -871,3 +871,128 @@ button.amount-row:active {
     transition: none !important;
   }
 }
+
+.charges-heading {
+  margin-block-end: var(--space-21);
+}
+
+.charges-heading h1 {
+  margin-block-end: var(--space-5);
+}
+
+.charges-heading p, .charges-panel dt, .charges-sources {
+  color: var(--soft);
+}
+
+.charges-columns, .charges-stack {
+  display: grid;
+  align-items: start;
+  gap: var(--space-34);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.charges-page .budget-block h2, .charges-panel dl > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-13);
+}
+
+.charges-panel {
+  display: grid;
+  gap: var(--space-21);
+  min-inline-size: 0;
+  padding: var(--space-21);
+  border: 1px solid var(--line);
+  border-radius: 21px;
+  background: var(--panel);
+}
+
+.charges-panel dl {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.charges-panel dd {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.charges-activity {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.charges-panel [role="switch"] {
+  min-block-size: var(--target-min);
+  border: 0;
+  background: transparent;
+}
+
+.charges-panel [role="switch"] > canvas {
+  margin-block-start: var(--space-8);
+}
+
+.charges-panel [role="switch"] > span[aria-hidden="true"] {
+  inset-block: var(--space-8);
+}
+
+.charges-panel [role="switch"] + label {
+  min-block-size: var(--target-min);
+  justify-content: center;
+}
+
+.charges-panel [role="switch"] + label span {
+  color: var(--soft);
+}
+
+.charges-panel [role="switch"] + label span:first-child {
+  color: var(--ink);
+}
+
+.charges-slider {
+  min-inline-size: 0;
+  overflow: clip;
+  overflow-clip-margin: var(--space-13);
+}
+
+.charges-slider label {
+  color: var(--ink);
+}
+
+.charges-sources {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.charges-sources a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--target-min);
+}
+
+.savings-exact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-8);
+}
+
+.savings-exact .budget-action {
+  min-block-size: 48px;
+}
+
+.savings-exact p {
+  grid-column: 1 / -1;
+}
+
+.charges-add {
+  margin-block-start: var(--space-13);
+}
+
+@media (min-width: 900px) {
+  .charges-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-55);
+  }
+}

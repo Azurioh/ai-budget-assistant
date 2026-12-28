@@ -1,17 +1,14 @@
 import { z } from 'zod'
 import type { BudgetCommand } from '@/features/budget/application/budget-command'
 import { CERTAINTIES, type Income } from '@/features/budget/domain/budget-records'
+import { typedEuros } from '@/features/budget/presentation/typed-euros'
 import { ACCOUNT_KINDS } from '@/shared/domain/account-kind'
 
-const CENTS_PER_EURO = 100
-const MAX_CENTS = 1_000_000_000
 const MAX_NAME_LENGTH = 120
-const AMOUNT_FORMAT = /^(?:\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?:[,.]\d{1,2})?$/
-const GROUP_SEPARATOR = /[ \u00a0\u202f]/g
 
 const form = z.object({
   source: z.string().trim().min(1).max(MAX_NAME_LENGTH).refine((value) => !value.includes('\0')),
-  amount: z.string().trim().regex(AMOUNT_FORMAT),
+  amount: typedEuros.refine((value) => value > 0),
   certainty: z.enum(CERTAINTIES),
   accountKind: z.enum(ACCOUNT_KINDS),
   expectedOn: z.iso.date().refine((value) => !value.startsWith('0000-')),
@@ -35,12 +32,7 @@ export function buildIncomeSave({ data, income, today }: {
     }
     return { ok: false, amount: false, message: 'Vérifie la source et la date attendue.' }
   }
-  const { amount, source, certainty, accountKind, expectedOn, received } = result.data
-  const [whole, fraction = ''] = amount.replace(GROUP_SEPARATOR, '').split(/[,.]/)
-  const amountCents = Number(whole) * CENTS_PER_EURO + Number(fraction.padEnd(2, '0'))
-  if (!Number.isSafeInteger(amountCents) || amountCents < 1 || amountCents > MAX_CENTS) {
-    return amountError()
-  }
+  const { amount: amountCents, source, certainty, accountKind, expectedOn, received } = result.data
   return {
     ok: true,
     command: { action: 'save-income', id: income?.id, fields: {

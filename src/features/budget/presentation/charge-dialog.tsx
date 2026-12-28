@@ -1,0 +1,115 @@
+import { useId, useState, type FormEvent } from 'react'
+import { GlassButton } from '@/components/liquid-glass/glass-button'
+import { GlassDialog, GlassDialogContent, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
+import type { FixedCharge } from '@/features/budget/domain/budget-records'
+import { dayLabel, euros, type BudgetDisplay } from '@/features/budget/presentation/budget-display'
+import { buildChargeSave } from '@/features/budget/presentation/charge-form'
+import { editableEuros } from '@/features/budget/presentation/typed-euros'
+import type { useChargeActions } from '@/features/budget/presentation/use-charge-actions'
+import { DialogField } from '@/shared/ui/dialog-field'
+
+/** @param props Current snapshot, selected charge and write actions.
+ * @returns The add or edit dialog with payment and bank-link actions.
+ */
+export function ChargeDialog({ budget, charge, model }: {
+  budget: BudgetDisplay
+  charge: FixedCharge | null
+  model: ReturnType<typeof useChargeActions>
+}) {
+  const [validation, setValidation] = useState<Extract<ReturnType<typeof buildChargeSave>, { ok: false }> | null>(null)
+  const [operationId, setOperationId] = useState<string | null>(null)
+  const errorId = useId()
+  const linked = charge?.transactionId != null
+  const { pending, error, change, close, getReturnFocus } = model
+  const debits = budget.linkable.filter(({ direction }) => direction === 'debit')
+  const suggestion = budget.links.find((match) => match.kind === 'charge' && match.recordId === charge?.id)
+  const selected = debits.find(({ id }) => id === (operationId ?? suggestion?.transactionId))
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const fields = new FormData(event.currentTarget)
+    const result = buildChargeSave({
+      data: { name: fields.get('name'), amount: fields.get('amount'), day: fields.get('day'), paid: linked || fields.has('paid') },
+      charge, today: budget.today,
+    })
+    if (!result.ok) {
+      setValidation(result)
+      return
+    }
+    setValidation(null)
+    let message = charge ? 'Charge modifiée' : 'Charge ajoutée'
+    if (charge && charge.paidOn === null && result.command.fields.paidOn !== null) {
+      message = 'Charge marquée comme payée'
+    }
+    void change({ command: result.command, message })
+  }
+
+  function link() {
+    if (charge && selected) {
+      void change({ command: { action: 'link-charge', id: charge.id, transactionId: selected.id }, message: 'Charge liée' })
+    }
+  }
+
+  return (
+    <GlassDialog open onOpenChange={(open) => { if (!open) { close() } }}>
+      <GlassDialogContent tint={0.86} className="income-dialog charge-dialog" finalFocus={getReturnFocus}>
+        <GlassDialogTitle>{charge ? 'Modifier la charge' : 'Ajouter une charge'}</GlassDialogTitle>
+        <form className="income-form" noValidate onSubmit={submit}>
+          <fieldset className="income-form-fields" disabled={pending}>
+            <DialogField label="Nom de la charge">
+              <input name="name" required autoComplete="off" defaultValue={charge?.name}
+                aria-invalid={validation?.field === 'name' || undefined}
+                aria-describedby={validation?.field === 'name' ? errorId : undefined} />
+            </DialogField>
+            <DialogField label="Montant en euros">
+              <input name="amount" required inputMode="decimal" readOnly={linked}
+                defaultValue={charge ? editableEuros(charge.amountCents) : ''}
+                aria-invalid={validation?.field === 'amount' || undefined}
+                aria-describedby={validation?.field === 'amount' ? errorId : undefined} />
+            </DialogField>
+            <DialogField label="Jour du mois">
+              <input name="day" required inputMode="numeric" defaultValue={charge?.day}
+                aria-invalid={validation?.field === 'day' || undefined}
+                aria-describedby={validation?.field === 'day' ? errorId : undefined} />
+            </DialogField>
+            <label className="income-received">
+              <input type="checkbox" name="paid" defaultChecked={charge?.paidOn != null} disabled={linked} /> Payée
+            </label>
+            {charge && linked && <div className="dialog-field">
+              <small>Charge liée à une opération. Délie-la pour modifier le montant ou le paiement.</small>
+              <GlassButton type="button" className="budget-action" disabled={pending}
+                onClick={() => { void change({ command: { action: 'unlink-charge', id: charge.id }, message: 'Charge déliée' }) }}>
+                Délier l’opération
+              </GlassButton>
+            </div>}
+            {charge && !linked && debits.length > 0 && <div className="dialog-field">
+              <DialogField label={suggestion ? 'Opération suggérée' : 'Opération bancaire'}>
+                <select value={selected?.id ?? ''} onChange={(event) => { setOperationId(event.currentTarget.value) }}>
+                  <option value="">Choisir une opération</option>
+                  {debits.map((operation) => <option key={operation.id} value={operation.id}>
+                    {dayLabel(operation.effectiveOn)} · {euros(operation.amountCents)} · {operation.label ?? 'Débit'}
+                  </option>)}
+                </select>
+              </DialogField>
+              <GlassButton type="button" className="budget-action" disabled={pending || !selected} onClick={link}>
+                {selected && suggestion?.transactionId === selected.id ? 'Confirmer le lien' : 'Lier l’opération'}
+              </GlassButton>
+            </div>}
+            {charge && <GlassButton type="button" className="budget-action income-delete" disabled={pending}
+              onClick={() => { void change({ command: { action: 'delete-charge', id: charge.id }, message: 'Charge supprimée' }) }}>
+              Supprimer cette charge
+            </GlassButton>}
+          </fieldset>
+          {validation && <p className="income-error" id={errorId} role="alert">{validation.message}</p>}
+          {error && <p className="income-error" role="alert">{error}</p>}
+          <GlassDialogFooter className="income-dialog-footer">
+            <GlassButton type="button" className="budget-action" onClick={close} disabled={pending}>Fermer</GlassButton>
+            <GlassButton type="submit" className="budget-primary" material="tinted" disabled={pending}>
+              {pending ? 'Enregistrement…' : charge ? 'Enregistrer la charge' : 'Ajouter la charge'}
+            </GlassButton>
+          </GlassDialogFooter>
+        </form>
+      </GlassDialogContent>
+    </GlassDialog>
+  )
+}
