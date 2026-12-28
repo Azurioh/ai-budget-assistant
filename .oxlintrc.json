@@ -1,4 +1,4 @@
 {
-  "ignorePatterns": [".output/**", "src/routeTree.gen.ts"],
+  "ignorePatterns": [".output/**", "src/routeTree.gen.ts", "src/components/liquid-glass/**"],
   "categories": { "correctness": "error", "suspicious": "error" }
 }

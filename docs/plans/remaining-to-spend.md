@@ -267,7 +267,7 @@ git log -p --format= origin/main..HEAD | grep -cFi -f .pipeline-reports/private-
    - No sideways scrolling at 360 px, targets of at least 44 px, visible keyboard focus, no motion with reduced motion on.
    - Without WebGL2 the controls remain readable and usable.
 7. **Size**: sensitive (new dependencies, page showing personal data).
-   **Threat check**: a tampered library file is caught by its checksum, and exact versions with the lockfile block a silent update. The library draws copies of the page in the browser: a search of the copied files shows no network call, and the visual check records no request to another host.
+   **Threat check**: a tampered library file is caught by its checksum, and exact versions with the lockfile block a silent update. The library draws copies of the page in the browser: its image copier can assign a URL to a new image. The document’s Content Security Policy limits images to the app’s origin, data URLs and blob URLs. The visual check records no request to another host.
 
 ### Row 3: Mois and Revenus
 

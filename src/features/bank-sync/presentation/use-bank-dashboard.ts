@@ -6,10 +6,10 @@ import {
 import { bankErrorMessage } from '@/features/bank-sync/presentation/bank-dashboard-messages'
 
 const REFRESH_INTERVAL_MS = 3_000
-const CONNECT_ERROR = 'Could not start bank consent. Try again.'
-const SYNC_ERROR = 'Could not sync this account. Try again.'
-const SAVE_ERROR = 'Could not save the account kind. Try again.'
-const REFRESH_ERROR = 'Could not refresh the page. Try again.'
+const CONNECT_ERROR = 'Impossible de demander l’autorisation bancaire. Réessayez.'
+const SYNC_ERROR = 'Impossible de synchroniser ce compte. Réessayez.'
+const SAVE_ERROR = 'Impossible d’enregistrer le type de compte. Réessayez.'
+const REFRESH_ERROR = 'Impossible d’actualiser la page. Réessayez.'
 
 type DashboardResult = Awaited<ReturnType<typeof getBankDashboard>>
 type Action = { type: 'connect' | 'refresh' } | { type: 'sync' | 'correct'; accountId: string }
@@ -58,8 +58,8 @@ export function useBankDashboard({ result, refresh }: { result: DashboardResult;
         window.location.assign(connected.url)
         return
       } else {
-        const choices = connected.names.length ? ` Possible matches: ${connected.names.join(', ')}.` : ''
-        setNotice({ text: `The configured bank could not be found. Check the bank name in the local settings.${choices}` })
+        const choices = connected.names.length ? ` Banques correspondantes possibles : ${connected.names.join(', ')}.` : ''
+        setNotice({ text: `La banque configurée est introuvable. Vérifiez son nom dans les réglages locaux.${choices}` })
       }
     } catch {
       setNotice({ text: CONNECT_ERROR })
@@ -90,7 +90,7 @@ export function useBankDashboard({ result, refresh }: { result: DashboardResult;
       const saved = await saveBankAccountKind({ data: params })
       if (saved.ok) {
         await refresh({ sync: true })
-        setNotice({ accountId: params.accountId, text: 'Account kind saved.' })
+        setNotice({ accountId: params.accountId, text: 'Type de compte enregistré.' })
       } else {
         setNotice({ accountId: params.accountId, text: bankErrorMessage({ code: saved.code, fallback: SAVE_ERROR }) })
       }

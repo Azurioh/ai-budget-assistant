@@ -35,14 +35,14 @@ it('escapes bank labels and shows pending status, signed amounts, coverage and c
   }))
   expect(html).toContain('&lt;script&gt;alert(&quot;fictional&quot;)&lt;/script&gt;')
   expect(html).not.toContain('<script>')
-  expect(html).toContain('−9.35 EUR')
-  expect(html).toContain('>Pending<')
-  expect(html).toContain('<dt>Pending</dt><dd>1</dd>')
-  expect(html).toContain('50% (1/2)')
-  expect(html).toContain('1 by label (guess)')
-  expect(html).toContain('Retry sync')
-  expect(html).toContain('The bank took too long to respond.')
-  expect(html).toContain('Page 2 of 3')
+  expect(html).toContain('−9,35 €')
+  expect(html).toContain('>En attente<')
+  expect(html).toContain('<dt>En attente</dt><dd>1</dd>')
+  expect(html).toContain('50 % (1/2)')
+  expect(html).toContain('1 selon le libellé (estimation)')
+  expect(html).toContain('Relancer la synchronisation')
+  expect(html).toContain('La banque a mis trop de temps à répondre.')
+  expect(html).toContain('Page 2 sur 3')
 })
 
 it('shows card evidence as unknown before the account has any operations', () => {
@@ -51,7 +51,7 @@ it('shows card evidence as unknown before the account has any operations', () =>
     action: null, notice: null, isSyncing: false, query: { page: 1 },
     connect: vi.fn(), sync: vi.fn(), correct: vi.fn(), retryRead: vi.fn(), setQuery: vi.fn(),
   }))
-  expect(html).toContain('<dt>Card operations</dt><dd>Not known yet</dd>')
+  expect(html).toContain('<dt>Opérations par carte</dt><dd>Pas encore connu</dd>')
 })
 
 it('shows shared consent and inconclusive history', () => {
@@ -63,8 +63,8 @@ it('shows shared consent and inconclusive history', () => {
     action: null, notice: null, isSyncing: false, query: { page: 1 },
     connect: vi.fn(), sync: vi.fn(), correct: vi.fn(), retryRead: vi.fn(), setQuery: vi.fn(),
   }))
-  expect(html).toContain('Shares a bank connection with another account.')
-  expect(html).toContain('Inconclusive. Reconnect this account to measure history depth.')
+  expect(html).toContain('La connexion bancaire est partagée avec un autre compte.')
+  expect(html).toContain('Historique indéterminé. Reconnectez ce compte pour mesurer sa durée.')
 })
 
 it('tells the owner how to recover from the bank rejecting the PSU headers', () => {
@@ -80,5 +80,5 @@ it('tells the owner how to recover from the bank rejecting the PSU headers', () 
     action: null, notice: null, isSyncing: false, query: { page: 1 },
     connect: vi.fn(), sync: vi.fn(), correct: vi.fn(), retryRead: vi.fn(), setQuery: vi.fn(),
   }))
-  expect(html).toContain('Remove the BANK_PSU_IP setting and restart the app.')
+  expect(html).toContain('Retirez le réglage de l’adresse IP bancaire, puis redémarrez l’application.')
 })

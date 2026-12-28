@@ -1,3 +1,4 @@
+import { BankActionButton } from '@/features/bank-sync/presentation/bank-action-button'
 import type { BankDashboard, DashboardQuery } from '@/features/bank-sync/application/ports/bank-dashboard.repository'
 import { bankAccountName, bankAmount, bankDate } from '@/features/bank-sync/presentation/bank-display'
 
@@ -16,12 +17,12 @@ export function BankTransactions(props: {
   const { page, pageCount } = dashboard
   return (
     <section className="section" aria-labelledby="transactions-title">
-      <h2 id="transactions-title">Transactions</h2>
+      <h2 id="transactions-title">Historique des opérations</h2>
       <label className="account-filter">
-        Filter by account
+        Filtrer par compte
         <select value={query.account ?? ''} onChange={(event) => setQuery({ account: event.currentTarget.value || undefined, page: FIRST_PAGE })}>
-          <option value="">All accounts</option>
-          {query.account && !accounts.has(query.account) && <option value={query.account}>Unavailable account</option>}
+          <option value="">Tous les comptes</option>
+          {query.account && !accounts.has(query.account) && <option value={query.account}>Compte indisponible</option>}
           {Array.from(accounts, ([id, name]) => <option value={id} key={id}>{name}</option>)}
         </select>
       </label>
@@ -31,23 +32,23 @@ export function BankTransactions(props: {
               <li key={transaction.id}>
                 <span className="transaction-date">{bankDate(transaction.effectiveDate)}</span>
                 <div>
-                  <strong>{transaction.label || transaction.counterparty || 'Unlabelled transaction'}</strong>
+                  <strong>{transaction.label || transaction.counterparty || 'Opération sans libellé'}</strong>
                   {transaction.counterparty && transaction.label && <span className="transaction-secondary">{transaction.counterparty}</span>}
                   <span className="transaction-secondary">{accounts.get(transaction.accountId)}</span>
                 </div>
                 <div className="transaction-value">
                   <strong>{bankAmount(transaction)}</strong>
-                  {transaction.status === 'pending' && <span className="transaction-secondary">Pending</span>}
+                  {transaction.status === 'pending' && <span className="transaction-secondary">En attente</span>}
                 </div>
               </li>
             ))}
           </ul>
-        : <p>No transactions in this view. Sync an account or change the account filter.</p>}
+        : <p>Aucune opération. Synchronisez un compte ou modifiez le filtre.</p>}
       {pageCount > FIRST_PAGE && (
-        <nav className="pagination" aria-label="Transaction pages">
-          <button type="button" disabled={page <= FIRST_PAGE} onClick={() => setQuery({ ...query, page: page - 1 })}>Previous</button>
-          <span>Page {page} of {pageCount}</span>
-          <button type="button" disabled={page >= pageCount} onClick={() => setQuery({ ...query, page: page + 1 })}>Next</button>
+        <nav className="pagination" aria-label="Pages de l’historique">
+          <BankActionButton type="button" disabled={page <= FIRST_PAGE} onClick={() => setQuery({ ...query, page: page - 1 })}>Précédente</BankActionButton>
+          <span>Page {page} sur {pageCount}</span>
+          <BankActionButton type="button" disabled={page >= pageCount} onClick={() => setQuery({ ...query, page: page + 1 })}>Suivante</BankActionButton>
         </nav>
       )}
     </section>

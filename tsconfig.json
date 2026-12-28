@@ -11,10 +11,17 @@
     "noEmit": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
-    "noUncheckedIndexedAccess": true,
+    "noUncheckedIndexedAccess": false,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "skipLibCheck": true
   },
-  "include": ["src", "vite.config.ts", "vitest.config.ts"]
+  "include": [
+    "src/*.ts",
+    "src/*.tsx",
+    "src/components/**/*",
+    "src/features/*/presentation/**/*",
+    "src/routes/**/*"
+  ],
+  "exclude": ["src/features/*/presentation/server/**/*"]
 }

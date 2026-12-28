@@ -1,3 +1,4 @@
+import { BankActionButton } from '@/features/bank-sync/presentation/bank-action-button'
 import type { DashboardQuery } from '@/features/bank-sync/application/ports/bank-dashboard.repository'
 import { BankAccountCard } from '@/features/bank-sync/presentation/bank-account-card'
 import { BANK_DATA_UNAVAILABLE } from '@/features/bank-sync/presentation/bank-dashboard-messages'
@@ -12,25 +13,24 @@ type PageProps = ReturnType<typeof useBankDashboard> & { query: DashboardQuery; 
 export function BankDashboardPage(props: PageProps) {
   const { result, action, notice } = props
   return (
-    <main>
+    <main className="bank-page">
       <header className="page-heading">
-        <h1>Budget assistant</h1>
-        <p>Bank accounts and transactions</p>
+        <h1>Comptes</h1>
       </header>
-      <div role="status">
-        {props.isSyncing && <p>Sync in progress. This page refreshes every 3 seconds.</p>}
+      <div className="page-status" role="status">
+        {props.isSyncing && <p>Synchronisation en cours. La page s’actualise toutes les 3 secondes.</p>}
         {notice && !notice.accountId && <p>{notice.text}</p>}
       </div>
       {result.ok ? (
-        <>
+        <div className="bank-columns">
           <section className="section" aria-labelledby="accounts-title">
-            <h2 id="accounts-title">Accounts</h2>
+            <h2 id="accounts-title">Comptes bancaires</h2>
             <div className="connect-actions">
-              <button className="primary" type="button" disabled={action !== null} onClick={() => props.connect('personal')}>Connect personal account</button>
-              <button type="button" disabled={action !== null} onClick={() => props.connect('professional')}>Connect professional account</button>
+              <BankActionButton primary type="button" disabled={action !== null} onClick={() => props.connect('personal')}>Connecter un compte personnel</BankActionButton>
+              <BankActionButton type="button" disabled={action !== null} onClick={() => props.connect('professional')}>Connecter un compte professionnel</BankActionButton>
             </div>
-            {action?.type === 'connect' && <p role="status">Opening bank consent…</p>}
-            {result.dashboard.accounts.length === 0 && <p>Connect an account to see its transactions and history.</p>}
+            {action?.type === 'connect' && <p role="status">Ouverture de l’autorisation bancaire…</p>}
+            {result.dashboard.accounts.length === 0 && <p>Connectez un compte pour consulter ses opérations.</p>}
             <div className="accounts">
               {result.dashboard.accounts.map((account) => (
                 <BankAccountCard
@@ -48,11 +48,11 @@ export function BankDashboardPage(props: PageProps) {
             </div>
           </section>
           <BankTransactions dashboard={result.dashboard} query={props.query} setQuery={props.setQuery} />
-        </>
+        </div>
       ) : (
-        <section className="section panel" aria-label="Bank data unavailable">
+        <section className="section panel" aria-label="Données bancaires indisponibles">
           <p role="alert">{BANK_DATA_UNAVAILABLE}</p>
-          <button type="button" disabled={action !== null} onClick={props.retryRead}>{action ? 'Retrying…' : 'Try again'}</button>
+          <BankActionButton type="button" disabled={action !== null} onClick={props.retryRead}>{action ? 'Nouvelle tentative…' : 'Réessayer'}</BankActionButton>
         </section>
       )}
     </main>

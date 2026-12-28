@@ -10,11 +10,17 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ComptesRouteImport } from './routes/comptes'
 import { Route as ApiBankCallbackRouteImport } from './routes/api/bank/callback'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ComptesRoute = ComptesRouteImport.update({
+  id: '/comptes',
+  path: '/comptes',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiBankCallbackRoute = ApiBankCallbackRouteImport.update({
@@ -25,27 +31,31 @@ const ApiBankCallbackRoute = ApiBankCallbackRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/comptes': typeof ComptesRoute
   '/api/bank/callback': typeof ApiBankCallbackRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/comptes': typeof ComptesRoute
   '/api/bank/callback': typeof ApiBankCallbackRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/comptes': typeof ComptesRoute
   '/api/bank/callback': typeof ApiBankCallbackRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/api/bank/callback'
+  fullPaths: '/' | '/comptes' | '/api/bank/callback'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/api/bank/callback'
-  id: '__root__' | '/' | '/api/bank/callback'
+  to: '/' | '/comptes' | '/api/bank/callback'
+  id: '__root__' | '/' | '/comptes' | '/api/bank/callback'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ComptesRoute: typeof ComptesRoute
   ApiBankCallbackRoute: typeof ApiBankCallbackRoute
 }
 
@@ -56,6 +66,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/comptes': {
+      id: '/comptes'
+      path: '/comptes'
+      fullPath: '/comptes'
+      preLoaderRoute: typeof ComptesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/bank/callback': {
@@ -70,6 +87,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ComptesRoute: ComptesRoute,
   ApiBankCallbackRoute: ApiBankCallbackRoute,
 }
 export const routeTree = rootRouteImport

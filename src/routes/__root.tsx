@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { createRootRoute, HeadContent, Scripts } from '@tanstack/react-router'
 import stylesheet from '@/styles.css?url'
 
-const APP_TITLE = 'Budget assistant'
+const APP_TITLE = 'Assistant budget'
 
 /** Defines the HTML document shared by the application routes. */
 export const Route = createRootRoute({
@@ -22,7 +22,7 @@ export const Route = createRootRoute({
 
 function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="en">
+    <html lang="fr">
       <head>
         <HeadContent />
       </head>
