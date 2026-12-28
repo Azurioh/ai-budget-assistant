@@ -80,7 +80,7 @@ export function BankAccountCard(props: {
         <div className="section">
           <p>Expiration de l’accès : {bankDate(account.validUntil)}</p>
           {account.sharedConnection && <p>La connexion bancaire est partagée avec un autre compte.</p>}
-          <form className="kind-form" onSubmit={saveKind}>
+          <form method="post" className="kind-form" onSubmit={saveKind}>
             <label>
               Type de compte{account.kindSetByOwner ? ' (modifié manuellement)' : ''}
               <select key={account.kind} name={KIND_FIELD} defaultValue={account.kind} disabled={props.busy}>

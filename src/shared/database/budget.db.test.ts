@@ -3,16 +3,18 @@ import { eq, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, expect, it } from 'vitest'
+import { DrizzleAuthorizationRepository } from '@/features/bank-sync/infrastructure/database/drizzle-authorization.repository.server'
+import { DrizzleBankDashboardRepository } from '@/features/bank-sync/infrastructure/database/drizzle-bank-dashboard.repository.server'
 import { deleteBankData } from '@/features/bank-sync/infrastructure/database/delete-bank-data.server'
 import { DrizzleSyncRepository } from '@/features/bank-sync/infrastructure/database/drizzle-sync.repository.server'
 import { toOperationRow } from '@/features/bank-sync/infrastructure/database/operation-row.mapper.server'
-import { BOOKED_OPERATION, makeBankBatch, PENDING_OPERATION } from '@/features/bank-sync/infrastructure/memory/bank-fixtures'
+import { BOOKED_OPERATION, FICTIONAL_ACCOUNT, FICTIONAL_SESSION, makeBankBatch, PENDING_OPERATION } from '@/features/bank-sync/infrastructure/memory/bank-fixtures'
 import { instant, NOW, SETTINGS, TODAY } from '@/features/budget/domain/budget-fixtures'
 import { DrizzleBudgetRepository } from '@/features/budget/infrastructure/drizzle-budget.repository.server'
 import { handleWriteBudget } from '@/features/budget/presentation/server/budget.server'
 import { requireTestDatabaseUrl } from '@/shared/config/test-database-config'
 import { accounts, authAttempts, connections, syncRuns, transactions } from '@/shared/database/bank-sync-schema.server'
-import { accountBalances, budgetMonths, fixedCharges, incomes, operationCorrections, savingsAccounts } from '@/shared/database/budget-schema.server'
+import { accountBalances, budgetMonths, budgetRevisions, fixedCharges, incomes, operationCorrections, savingsAccounts } from '@/shared/database/budget-schema.server'
 
 const SCHEMA = 'budget_row_one_test'
 const CONNECTION_ID = 'e2000000-0000-4000-8000-000000000001'
@@ -25,6 +27,7 @@ const CHARGE_ID = 'e2000000-0000-4000-8000-000000000007'
 const SEPTEMBER_CHARGE_ID = 'e2000000-0000-4000-8000-000000000008'
 const REFERENCE = instant('2026-10-14T11:00:00Z')
 const NEXT_SYNC = instant('2026-10-14T12:05:00Z')
+const OCTOBER = '2026-10-01'
 const SEPTEMBER = '2026-09-01'
 const DECEMBER = '2026-12-01'
 const RENT_CENTS = 64_000
@@ -110,8 +113,14 @@ async function readBank() {
   }
 }
 
-async function write(data: unknown) {
-  return handleWriteBudget({ data, getServices })
+let nextKey = 0
+
+async function write<T extends { action: string; id?: string }>(command: T) {
+  const snapshot = await repository.readMonth({ month: OCTOBER, now: NOW })
+  const creates = command.action === 'create-savings-answer'
+    || (['save-income', 'save-charge', 'save-savings'].includes(command.action) && command.id === undefined)
+  const creationKey = creates ? `e1200000-0000-4000-8000-${String(++nextKey).padStart(12, '0')}` : undefined
+  return handleWriteBudget({ data: { command, expected: { month: OCTOBER, revision: snapshot.revision }, creationKey }, getServices })
 }
 
 it('keeps every bank row intact when the budget migration is applied', async () => {
@@ -198,6 +207,56 @@ it('replaces pending rows through sync and keeps booked links and answers', asyn
   expect(await db.select().from(operationCorrections)).toMatchObject([{ transactionId: TRANSFER_ID }])
 })
 
+it('returns one durable result for parallel creation retries and refuses different content', async () => {
+  const snapshot = await repository.readMonth({ month: OCTOBER, now: NOW })
+  const expected = { month: OCTOBER, revision: snapshot.revision }
+  const creationKey = 'e2000000-0000-4000-8000-000000000009'
+  const fields = {
+    source: 'Fictional retry', amountCents: 500, accountKind: 'personal', certainty: 'sure', expectedOn: TODAY, receivedOn: null,
+  }
+  const data = { expected, creationKey, command: { action: 'save-income', fields } }
+  const [first, retry] = await Promise.all([
+    handleWriteBudget({ data, getServices }), handleWriteBudget({ data, getServices }),
+  ])
+  expect(first).toMatchObject({ ok: true, version: { revision: snapshot.revision + 1 } })
+  expect(retry).toEqual(first)
+  expect(await db.select().from(incomes).where(eq(incomes.source, fields.source))).toHaveLength(1)
+  await expect(handleWriteBudget({ data: { ...data, command: { ...data.command, fields: { ...fields, amountCents: 501 } } }, getServices }))
+    .resolves.toEqual({ ok: false, code: 'CREATION_KEY_REUSED' })
+})
+
+it('preserves a linked income during manual reclassification and during a whole new authorization', async () => {
+  const saved = await write({ action: 'save-income', fields: {
+    source: 'Fictional protected income', amountCents: 1, accountKind: 'professional',
+    certainty: 'probable', expectedOn: TODAY, receivedOn: null,
+  } })
+  if (!saved.ok || !saved.record || !('id' in saved.record)) {
+    throw new TypeError('Expected a saved fixture income')
+  }
+  const incomeId = saved.record.id
+  await expect(write({ action: 'link-income', id: incomeId, transactionId: CREDIT_ID })).resolves.toMatchObject({ ok: true })
+  const dashboard = new DrizzleBankDashboardRepository(db)
+  const authorization = new DrizzleAuthorizationRepository(db)
+  const change = { accountId: ACCOUNT_ID, kind: 'personal' } as const
+  await expect(dashboard.correctKind(change)).resolves.toBe('linked-income')
+  const session = {
+    ...FICTIONAL_SESSION, sessionId: 'fictional-reconnected-budget-session',
+    accounts: [
+      { ...FICTIONAL_ACCOUNT, kind: 'personal' as const, identificationHash: 'fictional-budget-fingerprint' },
+      { ...FICTIONAL_ACCOUNT, identificationHash: 'fictional-second-budget-fingerprint', uid: 'fictional-second-budget-uid' },
+    ],
+  }
+  const connected = await authorization.saveAuthorization({ session, requestedKind: 'personal', now: NOW })
+  expect(connected).toHaveLength(2)
+  expect(connected).toContainEqual({ accountId: ACCOUNT_ID, connectionId: expect.any(String), kindPreservedForIncome: true })
+  expect(await db.select().from(accounts).where(eq(accounts.id, ACCOUNT_ID))).toMatchObject([{ kind: 'professional' }])
+  expect(await db.select().from(incomes).where(eq(incomes.id, incomeId))).toMatchObject([{ transactionId: CREDIT_ID }])
+
+  await expect(write({ action: 'unlink-income', id: incomeId })).resolves.toMatchObject({ ok: true })
+  await expect(dashboard.correctKind(change)).resolves.toBe('updated')
+  await expect(dashboard.correctKind({ accountId: ACCOUNT_ID, kind: 'professional' })).resolves.toBe('updated')
+})
+
 it('wipes bank rows and preserves all independent typed amounts and dates', async () => {
   const saved = await write({ action: 'save-income', fields: {
     source: 'Fictional client', amountCents: 1, accountKind: 'professional', certainty: 'probable', expectedOn: TODAY, receivedOn: null,
@@ -215,7 +274,10 @@ it('wipes bank rows and preserves all independent typed amounts and dates', asyn
   const savings = await db.select().from(savingsAccounts).orderBy(savingsAccounts.id)
   const chargeRows = await db.select().from(fixedCharges).orderBy(fixedCharges.id)
   const incomeRows = await db.select().from(incomes).orderBy(incomes.id)
+  const transferReceipts = sql`${budgetRevisions.creation} ? 'previousCorrection'`
+  expect(await db.select().from(budgetRevisions).where(transferReceipts)).toHaveLength(1)
   await expect(deleteBankData(db)).resolves.toBe('wiped')
+  expect(await db.select().from(budgetRevisions).where(transferReceipts)).toHaveLength(0)
   expect(await readBank()).toEqual({ accounts: [], attempts: [], connections: [], operations: [], runs: [] })
   expect(await db.select().from(accountBalances)).toEqual([])
   expect(await db.select().from(operationCorrections)).toEqual([])

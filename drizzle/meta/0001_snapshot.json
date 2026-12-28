@@ -1,5 +1,5 @@
 {
-  "id": "87105369-5f41-4887-903e-0b96f1d70502",
+  "id": "bd151b8b-20bc-4086-b2b3-c2b0f63fd66c",
   "prevId": "5045014e-9881-4b8a-be90-f015c4cdc539",
   "version": "7",
   "dialect": "postgresql",
@@ -650,6 +650,60 @@
         "budget_month_savings_range": {
           "name": "budget_month_savings_range",
           "value": "\"budget_months\".\"planned_savings_cents\" between 0 and 1000000000"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.budget_revisions": {
+      "name": "budget_revisions",
+      "schema": "",
+      "columns": {
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "carry": {
+          "name": "carry",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "creation_key": {
+          "name": "creation_key",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "creation": {
+          "name": "creation",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "budget_revisions_creation_key_unique": {
+          "name": "budget_revisions_creation_key_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "creation_key"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "budget_revision_positive": {
+          "name": "budget_revision_positive",
+          "value": "\"budget_revisions\".\"revision\" > 0"
+        },
+        "budget_revision_creation_pair": {
+          "name": "budget_revision_creation_pair",
+          "value": "(\"budget_revisions\".\"creation_key\" is null) = (\"budget_revisions\".\"creation\" is null)"
         }
       },
       "isRLSEnabled": false

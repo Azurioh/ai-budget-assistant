@@ -199,7 +199,7 @@ it('preserves the corrected kind and booked rows on reconnect with a new bank UI
   const initial = requireRun(await sync.start(start))
   await expect(sync.succeed({ run: initial, now: SYNC_DATE, batch: BOOKED })).resolves.toMatchObject({ inserted: 1 })
   const dashboardRepository = new DrizzleBankDashboardRepository(db)
-  await expect(dashboardRepository.correctKind({ accountId, kind: 'professional' })).resolves.toBe(true)
+  await expect(dashboardRepository.correctKind({ accountId, kind: 'professional' })).resolves.toBe('updated')
   const uid = 'e3333333-3333-4333-8333-333333333333'
   const reconnected = await authorization.saveAuthorization({
     session: { ...session, accounts: [{ ...access, uid, kind: 'personal' }] },

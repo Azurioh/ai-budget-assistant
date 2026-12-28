@@ -20,7 +20,7 @@ export function ChargesPage({ budget, refresh }: {
   refresh: () => Promise<void>
 }) {
   const { calculation } = budget
-  const model = useChargeActions({ settings: budget.settings, refresh, write: saveBudget })
+  const model = useChargeActions({ version: budget.version, refresh, write: saveBudget })
   const { editing, notice, error, pending, open, screen, undo } = model
   const reserved = calculation.chargesCents + calculation.contributions.deductedCents + calculation.savingsCents
   const suggested = new Set(budget.links.filter(({ kind }) => kind === 'charge').map(({ recordId }) => recordId))
@@ -35,7 +35,7 @@ export function ChargesPage({ budget, refresh }: {
       <div className="charges-columns">
         <div className="charges-stack">
           <ContributionSettings budget={budget} model={model} />
-          <PlannedSavings calculation={calculation} model={model} />
+          <PlannedSavings calculation={calculation} version={budget.version} model={model} />
         </div>
         <section className="budget-block">
           <h2>Charges fixes<span className="amount-number">{euros(calculation.chargesCents)}</span></h2>

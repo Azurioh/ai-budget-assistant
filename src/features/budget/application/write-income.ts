@@ -1,4 +1,5 @@
-import type { BudgetCommand, BudgetWriteResult } from '@/features/budget/application/budget-command'
+import type { BudgetCommand, BudgetWriteOutcome } from '@/features/budget/application/budget-command'
+import type { IncomeCarry } from '@/features/budget/application/budget-version'
 import type { BudgetTransaction } from '@/features/budget/application/budget.repository'
 import { monthOf, shiftDay } from '@/features/budget/domain/budget-calendar'
 import { calculateContributions } from '@/features/budget/domain/contributions'
@@ -15,11 +16,19 @@ export async function writeIncome(params: {
   tx: BudgetTransaction
   today: string
   now: Date
-}): Promise<BudgetWriteResult> {
-  const { command, tx, today, now } = params
+  carry: IncomeCarry | null
+}): Promise<BudgetWriteOutcome> {
+  const { command, tx, today, now, carry } = params
   const id = command.action === 'restore-income' ? command.record.id : command.id
   const previous = id === undefined ? null : await tx.findIncome(id)
+  const currentMonth = monthOf(today)
+  if (command.action !== 'report-income' && previous !== null && monthOf(previous.expectedOn) !== currentMonth) {
+    return { ok: false, code: 'INCOME_OUTSIDE_MONTH' }
+  }
   if (command.action === 'restore-income') {
+    if (monthOf(command.record.expectedOn) !== currentMonth) {
+      return { ok: false, code: 'INCOME_OUTSIDE_MONTH' }
+    }
     return restoreIncome({ record: command.record, previous, tx, today })
   }
   if (command.action === 'save-income') {
@@ -27,6 +36,9 @@ export async function writeIncome(params: {
       return { ok: false, code: 'RECORD_NOT_FOUND' }
     }
     const { fields } = command
+    if (monthOf(fields.expectedOn) !== currentMonth) {
+      return { ok: false, code: 'INCOME_OUTSIDE_MONTH' }
+    }
     if (previous?.transactionId != null && (previous.amountCents !== fields.amountCents
       || previous.accountKind !== fields.accountKind || previous.receivedOn !== fields.receivedOn)) {
       return { ok: false, code: 'LINK_LOCKED' }
@@ -43,12 +55,18 @@ export async function writeIncome(params: {
       await tx.deleteIncome(previous.id)
       return { ok: true, previous, record: null }
     case 'report-income': {
-      const currentMonth = monthOf(today)
       const previousMonth = monthOf(shiftDay({ date: currentMonth, days: -1 }))
       if (previous.receivedOn !== null || monthOf(previous.expectedOn) !== previousMonth) {
         return { ok: false, code: 'INVALID_INPUT' }
       }
       const record = await tx.saveIncome({ ...previous, expectedOn: today })
+      return { ok: true, previous, record }
+    }
+    case 'undo-report-income': {
+      if (carry?.id !== previous.id || previous.receivedOn !== null || previous.transactionId !== null) {
+        return { ok: false, code: 'INVALID_INPUT' }
+      }
+      const record = await tx.saveIncome({ ...previous, expectedOn: carry.expectedOn })
       return { ok: true, previous, record }
     }
     case 'unlink-income': {
@@ -79,7 +97,7 @@ async function restoreIncome(params: {
   previous: Income | null
   tx: BudgetTransaction
   today: string
-}): Promise<BudgetWriteResult> {
+}): Promise<BudgetWriteOutcome> {
   const { record, previous, tx, today } = params
   if (record.transactionId !== null) {
     const link = await validateLink({
@@ -102,7 +120,7 @@ async function saveWithContributionDelta(params: {
   now: Date
   previous: Income | null
   fields: Omit<Income, 'id'> & { id?: string }
-}): Promise<BudgetWriteResult> {
+}): Promise<BudgetWriteOutcome> {
   const { tx, today, now, previous, fields } = params
   const month = monthOf(today)
   const settings = await tx.openMonth({ month, now })

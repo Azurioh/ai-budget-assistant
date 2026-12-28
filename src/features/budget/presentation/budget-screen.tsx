@@ -27,7 +27,7 @@ type BudgetScreenProps = {
  */
 export function BudgetScreen(props: BudgetScreenProps) {
   const { budget, refresh, write = saveBudget } = props
-  const model = useIncomeActions({ refresh, write })
+  const model = useIncomeActions({ version: budget.version, refresh, write })
   const { editing, notice, pending, error, open, screen, change, undo } = model
   const [view, setView] = useState<MonthView>(props.page === 'month' ? props.initialView : 'releve')
   const [savingView, setSavingView] = useState(false)

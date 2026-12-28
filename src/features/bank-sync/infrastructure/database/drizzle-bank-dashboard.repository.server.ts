@@ -1,3 +1,4 @@
+import { hasConflictingIncomeLink } from '@/features/bank-sync/infrastructure/database/has-conflicting-income-link.server'
 import { count, desc, eq, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { TRANSACTIONS_PER_PAGE, type AccountObservations, type BankDashboardRepository } from '@/features/bank-sync/application/ports/bank-dashboard.repository'
@@ -145,10 +146,17 @@ export class DrizzleBankDashboardRepository implements BankDashboardRepository {
 
   /** @inheritdoc */
   correctKind({ accountId, kind }: Parameters<BankDashboardRepository['correctKind']>[0]) {
-    return databaseOperation(async () => {
-      const [updated] = await this.db.update(accounts).set({ kind, kindSetByOwner: true })
-        .where(eq(accounts.id, accountId)).returning({ id: accounts.id })
-      return updated !== undefined
-    })
+    return databaseOperation(() => this.db.transaction(async (tx) => {
+      const [account] = await tx.select({ kind: accounts.kind }).from(accounts)
+        .where(eq(accounts.id, accountId)).for('update')
+      if (!account) {
+        return 'not-found' as const
+      }
+      if (account.kind !== kind && await hasConflictingIncomeLink({ db: tx, accountId, kind })) {
+        return 'linked-income' as const
+      }
+      await tx.update(accounts).set({ kind, kindSetByOwner: true }).where(eq(accounts.id, accountId))
+      return 'updated' as const
+    }))
   }
 }

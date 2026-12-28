@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { boolean, check, date, index, integer, pgEnum, pgTable, timestamp, uuid, varchar } from 'drizzle-orm/pg-core'
+import { boolean, check, date, index, integer, jsonb, pgEnum, pgTable, timestamp, uuid, varchar } from 'drizzle-orm/pg-core'
 import { accountKind, accounts, transactions } from '@/shared/database/bank-sync-schema.server'
 
 /** Legal activity values for the contribution schedule. */
@@ -90,4 +90,25 @@ export const accountBalances = pgTable('account_balances', {
 }, (table) => [
   check('account_balances_amount_range', sql`${table.balanceCents} between -1000000000 and 1000000000`),
   check('account_balances_reference_order', sql`${table.referenceSyncAt} <= ${table.typedAt}`),
+])
+
+type CreatedIncome = Omit<typeof incomes.$inferSelect, 'createdAt'> & { createdAt: string }
+type CreatedSavings = Omit<typeof savingsAccounts.$inferSelect, 'deletedAt'> & { deletedAt: null }
+type SavedCorrection = Omit<typeof operationCorrections.$inferSelect, 'answeredAt'> & { answeredAt: string }
+
+/** Committed budget revisions and optional data for exact creation replay or carry undo. */
+export const budgetRevisions = pgTable('budget_revisions', {
+  revision: integer('revision').primaryKey(),
+  carry: jsonb('carry').$type<{ id: string; expectedOn: string }>(),
+  creationKey: uuid('creation_key').unique(),
+  creation: jsonb('creation').$type<{
+    contentDigest: string
+    month: string
+    record: CreatedIncome | typeof fixedCharges.$inferSelect | CreatedSavings
+    contributionDeltaCents?: number
+    previousCorrection?: SavedCorrection | null
+  }>(),
+}, (table) => [
+  check('budget_revision_positive', sql`${table.revision} > 0`),
+  check('budget_revision_creation_pair', sql`(${table.creationKey} is null) = (${table.creation} is null)`),
 ])

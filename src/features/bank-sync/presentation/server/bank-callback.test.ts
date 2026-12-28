@@ -93,6 +93,18 @@ describe('bank authorization callback', () => {
     await vi.waitFor(() => expect([...fixture.repository.runs.values()][0]?.status).toBe('succeeded'))
   })
 
+  it('returns a safe notice when reconnecting preserves the kind for a linked income', async () => {
+    const fixture = setup()
+    const save = fixture.repository.saveAuthorization.bind(fixture.repository)
+    vi.spyOn(fixture.repository, 'saveAuthorization').mockImplementation(async (params) =>
+      (await save(params)).map((account) => ({ ...account, kindPreservedForIncome: true })))
+    const response = await callback({ fixture, state: await start(fixture) })
+    expect(response.status).toBe(303)
+    expect(response.headers.get('Location')).toBe('/comptes?typeConserve=1')
+    expect(fixture.accessCloser.closeSession).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect([...fixture.repository.runs.values()][0]?.status).toBe('succeeded'))
+  })
+
   it('rejects missing, unknown, and expired state before calling the bank', async () => {
     const fixture = setup()
     const state = await start(fixture)

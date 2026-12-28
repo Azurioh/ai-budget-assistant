@@ -1,4 +1,4 @@
-import type { BudgetCommand, BudgetRefusal, BudgetWriteResult } from '@/features/budget/application/budget-command'
+import type { BudgetCommand, BudgetRefusal, BudgetWriteOutcome } from '@/features/budget/application/budget-command'
 import type { BudgetTransaction } from '@/features/budget/application/budget.repository'
 import type { BudgetOperation, OperationCorrection } from '@/features/budget/domain/budget-records'
 
@@ -19,7 +19,7 @@ export async function writeCorrection(params: {
   tx: BudgetTransaction
   today: string
   now: Date
-}): Promise<BudgetWriteResult> {
+}): Promise<BudgetWriteOutcome> {
   const { command, tx, today, now } = params
   const id = command.action === 'restore-correction' ? command.record.transactionId : command.transactionId
   const operation = await tx.findOperation({ id, ignoreLinkFor: null })

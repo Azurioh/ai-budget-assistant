@@ -2,16 +2,43 @@ import { and, eq, gte, lt } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type { BudgetTransaction } from '@/features/budget/application/budget.repository'
 import { nextMonth } from '@/features/budget/domain/budget-calendar'
+import { creationContentDigest, loadCreation, storeCreation } from '@/features/budget/infrastructure/budget-creation-receipt.server'
 import { openBudgetMonth } from '@/features/budget/infrastructure/budget-month.server'
 import { findBudgetOperation } from '@/features/budget/infrastructure/budget-operations.server'
 import { accounts, syncRuns } from '@/shared/database/bank-sync-schema.server'
-import { accountBalances, budgetMonths, fixedCharges, incomes, operationCorrections, savingsAccounts } from '@/shared/database/budget-schema.server'
+import { readBudgetRevision } from '@/shared/database/budget-revision.server'
+import { accountBalances, budgetMonths, budgetRevisions, fixedCharges, incomes, operationCorrections, savingsAccounts } from '@/shared/database/budget-schema.server'
 import { StorageError } from '@/shared/database/storage-error'
 
 /** Storage scoped to an existing write transaction. */
 export class DrizzleBudgetTransaction implements BudgetTransaction {
   /** @param db Active transaction handle. */
   constructor(private readonly db: NodePgDatabase) {}
+
+  /** @inheritdoc */
+  readRevision() {
+    return readBudgetRevision(this.db)
+  }
+
+  /** @inheritdoc */
+  async findCreation({ key, content }: Parameters<BudgetTransaction['findCreation']>[0]) {
+    const [row] = await this.db.select({ revision: budgetRevisions.revision, creation: budgetRevisions.creation })
+      .from(budgetRevisions).where(eq(budgetRevisions.creationKey, key))
+    if (row?.creation == null) {
+      return null
+    }
+    if (row.creation.contentDigest !== creationContentDigest(content)) {
+      return 'conflict' as const
+    }
+    return { outcome: loadCreation(row.creation), version: { month: row.creation.month, revision: row.revision } }
+  }
+
+  /** @inheritdoc */
+  async appendRevision({ revision, carry, creation }: Parameters<BudgetTransaction['appendRevision']>[0]) {
+    await this.db.insert(budgetRevisions).values({
+      revision, carry, creationKey: creation?.key, creation: creation && storeCreation(creation),
+    })
+  }
 
   /** @inheritdoc */
   openMonth(params: Parameters<BudgetTransaction['openMonth']>[0]) {

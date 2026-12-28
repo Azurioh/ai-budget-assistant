@@ -13,6 +13,7 @@ type PageProps = ReturnType<typeof useBankDashboard> & {
   savings?: ReactNode
   monthlyOperations?: ReactNode
   feedback?: ReactNode
+  authorizationNotice?: string
 }
 
 /** @param props Owner dashboard view model and URL navigation.
@@ -27,6 +28,7 @@ export function BankDashboardPage(props: PageProps) {
       </header>
       <div className="page-status" role="status">
         {props.isSyncing && <p>Synchronisation en cours. La page s’actualise toutes les 3 secondes.</p>}
+        {props.authorizationNotice && <p>{props.authorizationNotice}</p>}
         {notice && !notice.accountId && <p>{notice.text}</p>}
       </div>
       {result.ok ? (

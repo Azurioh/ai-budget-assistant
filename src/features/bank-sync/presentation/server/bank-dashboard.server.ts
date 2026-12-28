@@ -43,7 +43,10 @@ export async function handleCorrectBankAccountKind(data: unknown) {
   try {
     const { dashboard: repository } = getBankSyncModule()
     const saved = await correctBankAccountKind({ ...input.data, repository })
-    if (!saved) {
+    if (saved === 'linked-income') {
+      return { ok: false, code: 'ACCOUNT_KIND_LINKED_INCOME' } as const
+    }
+    if (saved === 'not-found') {
       return { ok: false, code: 'ACCOUNT_NOT_FOUND' } as const
     }
     return { ok: true } as const

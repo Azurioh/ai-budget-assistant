@@ -1,4 +1,4 @@
-import { and, eq, gte, lt, sql } from 'drizzle-orm'
+import { and, eq, gte, lt } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type { BudgetRepository, BudgetTransaction } from '@/features/budget/application/budget.repository'
 import { monthOf, nextMonth, shiftDay } from '@/features/budget/domain/budget-calendar'
@@ -6,11 +6,10 @@ import { openBudgetMonth } from '@/features/budget/infrastructure/budget-month.s
 import { readBudgetOperations } from '@/features/budget/infrastructure/budget-operations.server'
 import { DrizzleBudgetTransaction } from '@/features/budget/infrastructure/drizzle-budget-transaction.server'
 import { accounts } from '@/shared/database/bank-sync-schema.server'
+import { LOCK_BUDGET, readBudgetRevision } from '@/shared/database/budget-revision.server'
 import { accountBalances, budgetMonths, fixedCharges, incomes, operationCorrections, savingsAccounts } from '@/shared/database/budget-schema.server'
 import { databaseOperation } from '@/shared/database/database-operation.server'
 import { StorageError } from '@/shared/database/storage-error'
-
-const LOCK_BUDGET = sql`select pg_advisory_xact_lock(621617, 1)`
 
 /** PostgreSQL budget adapter for atomic month initialization and validated writes. */
 export class DrizzleBudgetRepository implements BudgetRepository {
@@ -41,8 +40,9 @@ export class DrizzleBudgetRepository implements BudgetRepository {
         const corrections = await tx.select().from(operationCorrections)
         const balances = await tx.select().from(accountBalances)
         const operations = await readBudgetOperations(tx)
+        const { revision } = await readBudgetRevision(tx)
         return {
-          settings, incomes: incomeRows, charges: chargeRows, savings, operations, corrections, accounts: currentAccounts, balances,
+          settings, revision, incomes: incomeRows, charges: chargeRows, savings, operations, corrections, accounts: currentAccounts, balances,
         }
       }, { isolationLevel: 'repeatable read', accessMode: 'read only' })
     })

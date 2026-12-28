@@ -40,6 +40,13 @@ export async function findBudgetOperation(params: {
   query: Parameters<BudgetTransaction['findOperation']>[0]
 }): Promise<BudgetOperation | null> {
   const { db, query: { id, ignoreLinkFor } } = params
+  // Sync writes acquire the account lock before locking operations.
+  const [account] = await db.select({ id: accounts.id }).from(accounts)
+    .innerJoin(transactions, eq(transactions.accountId, accounts.id))
+    .where(eq(transactions.id, id)).for('update', { of: accounts })
+  if (!account) {
+    return null
+  }
   const [row] = await db.select(projection).from(transactions)
     .innerJoin(accounts, eq(accounts.id, transactions.accountId))
     .where(eq(transactions.id, id)).for('update', { of: transactions })

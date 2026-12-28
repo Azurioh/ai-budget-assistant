@@ -1,4 +1,5 @@
 const ERROR_MESSAGES: Readonly<Record<string, string>> = {
+  ACCOUNT_KIND_LINKED_INCOME: 'Délie d’abord les revenus liés à ce compte avant de changer son type.',
   ACCOUNT_NOT_FOUND: 'Ce compte est introuvable. Actualisez la page et réessayez.',
   ASPSP_PSU_ACTION_REQUIRED: 'Votre banque vous demande une action. Consultez votre espace bancaire, puis reconnectez le compte.',
   ASPSP_RATE_LIMIT_EXCEEDED: 'La banque a limité les demandes. Attendez six heures avant de réessayer.',

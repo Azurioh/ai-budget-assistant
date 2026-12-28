@@ -92,5 +92,5 @@ export interface BankDashboardRepository {
    * @returns Whether the account exists.
    * @throws StorageError if the update fails.
    */
-  correctKind(params: { accountId: string; kind: AccountKind }): Promise<boolean>
+  correctKind(params: { accountId: string; kind: AccountKind }): Promise<'updated' | 'not-found' | 'linked-income'>
 }

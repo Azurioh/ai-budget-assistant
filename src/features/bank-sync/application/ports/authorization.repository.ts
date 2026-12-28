@@ -13,6 +13,7 @@ export interface AuthorizationAttempt {
 export interface ConnectedAccount {
   readonly accountId: string
   readonly connectionId: string
+  readonly kindPreservedForIncome?: boolean
 }
 
 /** Persists authorization attempts and successful sessions. */

@@ -1,35 +1,47 @@
 import type { BudgetRepository, BudgetSnapshot, BudgetTransaction } from '@/features/budget/application/budget.repository'
+import type { CreationReceipt, IncomeCarry } from '@/features/budget/application/budget-version'
 import type { BudgetMonth } from '@/features/budget/domain/budget-records'
 
 type Run = { accountId: string; finishedAt: Date; successful: boolean }
-type State = Omit<BudgetSnapshot, 'settings'> & { months: BudgetMonth[]; runs: Run[] }
+type State = Omit<BudgetSnapshot, 'settings'> & { months: BudgetMonth[]; runs: Run[]; carry: IncomeCarry | null; creations: CreationReceipt[] }
 
 /** Transactional in-memory budget repository for server tests. */
 export class InMemoryBudgetRepository implements BudgetRepository {
   private state: State
   private nextId = 0
+  private queue = Promise.resolve()
 
   /** @param seed The fixtures known before a command runs. */
   constructor(seed: Partial<State> = {}) {
     this.state = structuredClone({
-      months: [], incomes: [], charges: [], savings: [], operations: [], corrections: [], accounts: [], balances: [], runs: [],
+      months: [], incomes: [], charges: [], savings: [], operations: [], corrections: [], accounts: [], balances: [], runs: [], carry: null, creations: [], revision: 0,
       ...seed,
     })
   }
 
   /** @inheritdoc */
   async readMonth(params: Parameters<BudgetRepository['readMonth']>[0]): Promise<BudgetSnapshot> {
-    const settings = await this.write((tx) => tx.openMonth(params))
-    const { accounts, balances, charges, corrections, incomes, operations, savings } = structuredClone(this.state)
-    return { settings, accounts, balances, charges: charges.filter((charge) => charge.month === params.month), corrections, incomes, operations, savings }
+    return this.run(async (state) => {
+      const settings = await transaction({ state, generateId: this.generateId.bind(this) }).openMonth(params)
+      const { accounts, balances, charges, corrections, incomes, operations, savings, revision } = state
+      return { settings, accounts, balances, charges: charges.filter((charge) => charge.month === params.month), corrections, incomes, operations, savings, revision }
+    })
   }
 
   /** @inheritdoc */
-  async write<T>(operation: (tx: BudgetTransaction) => Promise<T>): Promise<T> {
-    const state = structuredClone(this.state)
-    const result = await operation(transaction({ state, generateId: this.generateId.bind(this) }))
-    this.state = state
-    return structuredClone(result)
+  write<T>(operation: (tx: BudgetTransaction) => Promise<T>): Promise<T> {
+    return this.run((state) => operation(transaction({ state, generateId: this.generateId.bind(this) })))
+  }
+
+  private run<T>(operation: (state: State) => Promise<T>): Promise<T> {
+    const pending = this.queue.then(async () => {
+      const state = structuredClone(this.state)
+      const result = await operation(state)
+      this.state = state
+      return structuredClone(result)
+    })
+    this.queue = pending.then(() => undefined, () => undefined)
+    return pending
   }
 
   private generateId(): string {
@@ -41,6 +53,21 @@ export class InMemoryBudgetRepository implements BudgetRepository {
 function transaction(params: { state: State; generateId: () => string }): BudgetTransaction {
   const { state, generateId } = params
   return {
+    readRevision: async () => ({ revision: state.revision, carry: state.carry }),
+    findCreation: async ({ key, content }) => {
+      const receipt = state.creations.find((candidate) => candidate.key === key)
+      if (receipt === undefined) {
+        return null
+      }
+      return receipt.content === content ? receipt : 'conflict'
+    },
+    appendRevision: async ({ revision, carry, creation }) => {
+      state.revision = revision
+      state.carry = carry ?? null
+      if (creation !== undefined) {
+        state.creations.push(creation)
+      }
+    },
     openMonth: async ({ month, now }) => {
       const current = state.months.find((row) => row.month === month)
       if (current !== undefined) {

@@ -1,4 +1,4 @@
-import type { BudgetCommand, BudgetWriteResult } from '@/features/budget/application/budget-command'
+import type { BudgetCommand, BudgetWriteOutcome } from '@/features/budget/application/budget-command'
 import type { BudgetTransaction } from '@/features/budget/application/budget.repository'
 
 type BalanceCommand = Extract<BudgetCommand, { action: `${string}-balance` }>
@@ -10,7 +10,7 @@ export async function writeCurrentBalance(params: {
   command: BalanceCommand
   tx: BudgetTransaction
   now: Date
-}): Promise<BudgetWriteResult> {
+}): Promise<BudgetWriteOutcome> {
   const { command, tx, now } = params
   const accountId = command.action === 'restore-balance' ? command.record.accountId : command.accountId
   if (await tx.findCurrentAccount(accountId) === null) {

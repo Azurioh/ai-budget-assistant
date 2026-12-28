@@ -1,11 +1,13 @@
+import type { BudgetVersion } from '@/features/budget/application/budget-version'
+import { refreshStaleBudget } from '@/features/budget/presentation/stale-budget-feedback'
 import { useRef, useState, type MouseEvent } from 'react'
 import type { BudgetCommand, BudgetRefusal, BudgetWriteResult } from '@/features/budget/application/budget-command'
 import type { BudgetMonth, FixedCharge } from '@/features/budget/domain/budget-records'
 import type { saveBudget } from '@/features/budget/presentation/server/budget.functions'
 
 type ChargeCommand = Extract<BudgetCommand, { action: `${string}-charge` | 'save-settings' }>
-type Change = { command: ChargeCommand; message: string; undoing?: boolean }
-type Notice = { text: string; undo: ChargeCommand | null }
+type Change = { command: ChargeCommand; message: string; undoAt?: BudgetVersion; creationKey?: string; expected?: BudgetVersion }
+type Notice = { text: string; version: BudgetVersion; undo: ChargeCommand | null }
 type Settings = Pick<BudgetMonth, 'activity' | 'incomeTaxIncluded' | 'plannedSavingsCents'>
 
 const SAVE_ERROR = 'Impossible d’enregistrer cette modification. Réessaie.'
@@ -13,8 +15,8 @@ const SAVE_ERROR = 'Impossible d’enregistrer cette modification. Réessaie.'
 /** @param params The current settings, server write and refresh actions.
  * @returns Charge dialog, changes to charges and settings, and undo.
  */
-export function useChargeActions({ settings, refresh, write }: {
-  settings: BudgetMonth
+export function useChargeActions({ version, refresh, write }: {
+  version: BudgetVersion
   refresh: () => Promise<void>
   write: typeof saveBudget
 }) {
@@ -23,6 +25,7 @@ export function useChargeActions({ settings, refresh, write }: {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const locked = useRef(false)
+  const openedAt = useRef<BudgetVersion | null>(null)
   const opener = useRef<HTMLElement | null>(null)
   const screen = useRef<HTMLElement | null>(null)
 
@@ -30,6 +33,7 @@ export function useChargeActions({ settings, refresh, write }: {
     if (locked.current) {
       return
     }
+    openedAt.current = version
     opener.current = event.currentTarget
     setError(null)
     setEditing(charge)
@@ -48,17 +52,21 @@ export function useChargeActions({ settings, refresh, write }: {
     requestAnimationFrame(() => { getReturnFocus()?.focus({ preventScroll: true }) })
   }
 
-  async function change({ command, message, undoing }: Change) {
-    if (locked.current) {
+  async function change({ command, message, undoAt, creationKey, expected }: Change) {
+    const observed = undoAt ?? expected ?? (editing ? openedAt.current : version)
+    if (locked.current || observed === null) {
       return false
     }
     locked.current = true
     setPending(true)
     setError(null)
     try {
-      const result = await write({ data: command })
+      const result = await write({ data: { command, expected: observed, creationKey } })
       if (!result.ok) {
-        setError(refusalMessage(result.code))
+        setError(result.code === 'STALE_BUDGET' ? await refreshStaleBudget(refresh) : refusalMessage(result.code))
+        if (undoAt && result.code === 'STALE_BUDGET') {
+          setNotice(null)
+        }
         return false
       }
       let text = message
@@ -67,7 +75,7 @@ export function useChargeActions({ settings, refresh, write }: {
       } catch {
         text = `${message}. Recharge la page pour actualiser les montants.`
       }
-      setNotice({ text, undo: undoing ? null : undoFor(result) })
+      setNotice({ text, version: result.version, undo: undoAt ? null : undoFor({ result, command }) })
       setEditing(null)
       if (editing) {
         requestAnimationFrame(() => { getReturnFocus()?.focus({ preventScroll: true }) })
@@ -82,30 +90,33 @@ export function useChargeActions({ settings, refresh, write }: {
     }
   }
 
-  function saveSettings({ values, message }: { values: Partial<Settings>; message: string }) {
-    const command = settingsCommand(settings)
-    return change({ command: { ...command, ...values }, message })
+  function saveSettings({ values, message, expected }: { values: Partial<Settings>; message: string; expected?: BudgetVersion }) {
+    return change({ command: { action: 'save-settings', ...values }, message, expected: expected ?? version })
   }
 
   function undo() {
     if (notice?.undo) {
-      void change({ command: notice.undo, message: 'Modification annulée', undoing: true })
+      void change({ command: notice.undo, message: 'Modification annulée', undoAt: notice.version })
     }
   }
 
   return { editing, pending, error, notice, screen, open, close, getReturnFocus, change, saveSettings, undo }
 }
 
-function settingsCommand({ activity, incomeTaxIncluded, plannedSavingsCents }: BudgetMonth): Extract<BudgetCommand, { action: 'save-settings' }> {
-  return { action: 'save-settings', activity, incomeTaxIncluded, plannedSavingsCents }
-}
-
-function undoFor({ previous, record }: Extract<BudgetWriteResult, { ok: true }>): ChargeCommand | null {
+function undoFor({ result: { previous, record }, command }: {
+  result: Extract<BudgetWriteResult, { ok: true }>
+  command: ChargeCommand
+}): ChargeCommand | null {
   if (previous && 'day' in previous) {
     return { action: 'restore-charge', record: previous }
   }
-  if (previous && 'activity' in previous) {
-    return settingsCommand(previous)
+  if (command.action === 'save-settings' && previous && 'activity' in previous) {
+    return {
+      action: 'save-settings',
+      ...(command.activity === undefined ? {} : { activity: previous.activity }),
+      ...(command.incomeTaxIncluded === undefined ? {} : { incomeTaxIncluded: previous.incomeTaxIncluded }),
+      ...(command.plannedSavingsCents === undefined ? {} : { plannedSavingsCents: previous.plannedSavingsCents }),
+    }
   }
   if (record && 'day' in record) {
     return { action: 'delete-charge', id: record.id }
@@ -115,6 +126,8 @@ function undoFor({ previous, record }: Extract<BudgetWriteResult, { ok: true }>)
 
 function refusalMessage(code: BudgetRefusal) {
   switch (code) {
+    case 'CREATION_KEY_REUSED':
+      return 'Cette saisie a déjà été enregistrée avec d’autres valeurs. Vérifie la liste avant de recommencer.'
     case 'BUDGET_DATA_UNAVAILABLE':
       return 'Le budget est indisponible pour le moment. Réessaie.'
     case 'OPERATION_ALREADY_LINKED':

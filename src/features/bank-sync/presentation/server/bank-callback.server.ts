@@ -108,7 +108,9 @@ export async function handleBankCallback(params: { request: Request; getServices
     void runFirstSyncs({ services, accounts: result.accounts, userAgent }).catch(() => {
       logEvent({ event: 'bank_sync_failed', errorCode: 'UNEXPECTED' })
     }).finally(() => { initialSyncBatches-- })
-    return new Response(null, { status: SEE_OTHER, headers: { ...CALLBACK_HEADERS, Location: '/comptes' } })
+    const location = result.accounts.some(({ kindPreservedForIncome }) => kindPreservedForIncome)
+      ? '/comptes?typeConserve=1' : '/comptes'
+    return new Response(null, { status: SEE_OTHER, headers: { ...CALLBACK_HEADERS, Location: location } })
   } catch (error) {
     const code = bankSyncErrorCode(error)
     const status = code === 'UNEXPECTED' || code === 'DATABASE_ERROR' ? INTERNAL_ERROR : BAD_REQUEST

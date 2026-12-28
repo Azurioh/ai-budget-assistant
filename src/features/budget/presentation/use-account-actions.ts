@@ -1,3 +1,6 @@
+import { prepareBalanceReference } from '@/features/budget/application/prepare-balance-reference'
+import type { BudgetVersion } from '@/features/budget/application/budget-version'
+import { refreshStaleBudget } from '@/features/budget/presentation/stale-budget-feedback'
 import { useRef, useState, type MouseEvent } from 'react'
 import type { BudgetCommand, BudgetRefusal } from '@/features/budget/application/budget-command'
 import type { SavingsAccount } from '@/features/budget/domain/budget-records'
@@ -8,18 +11,20 @@ import type { saveBudget } from '@/features/budget/presentation/server/budget.fu
 type CurrentAccount = BudgetDisplay['currentAccounts'][number]
 type BalanceTarget = { type: 'balance'; account: CurrentAccount; reference: Date | null; syncFailed: boolean }
 type EditTarget = BalanceTarget | { type: 'savings'; account: SavingsAccount | null } | { type: 'operation'; id: string }
-type Change = { command: BudgetCommand; message: string; undoing?: boolean }
-type Notice = { text: string; undo: BudgetCommand | null }
+type Change = { command: BudgetCommand; message: string; undoAt?: BudgetVersion; creationKey?: string }
+type Notice = { text: string; version: BudgetVersion; undo: BudgetCommand | null }
 
 const SAVE_ERROR = 'Impossible d’enregistrer cette modification. Réessaie.'
 
 /** @param params Protected write, refresh and balance sync actions.
  * @returns Comptes state, mutations, dialog focus and undo.
  */
-export function useAccountActions({ refresh, write, sync }: {
+export function useAccountActions({ version, refresh, write, readBalance, sync }: {
+  version: BudgetVersion | null
   refresh: () => Promise<void>
   write: typeof saveBudget
-  sync: (accountId: string) => Promise<Date | null>
+  readBalance: (accountId: string) => Promise<Pick<CurrentAccount, 'lastBookedSyncAt' | 'needsBalanceSync'> | null>
+  sync: (accountId: string) => Promise<boolean>
 }) {
   const [editing, setEditing] = useState<EditTarget | null>(null)
   const [pending, setPending] = useState(false)
@@ -27,6 +32,7 @@ export function useAccountActions({ refresh, write, sync }: {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const lock = useRef(false)
+  const openedAt = useRef<BudgetVersion | null>(null)
   const opener = useRef<HTMLElement | null>(null)
   const screen = useRef<HTMLDivElement | null>(null)
 
@@ -34,6 +40,7 @@ export function useAccountActions({ refresh, write, sync }: {
     if (lock.current) {
       return false
     }
+    openedAt.current = version
     opener.current = event.currentTarget
     setError(null)
     return true
@@ -49,23 +56,21 @@ export function useAccountActions({ refresh, write, sync }: {
     if (!prepare(event)) {
       return
     }
-    let reference = account.lastBookedSyncAt
-    let syncFailed = false
-    if (account.needsBalanceSync) {
-      lock.current = true
-      setSyncing(account.id)
-      try {
-        const synced = await sync(account.id)
-        syncFailed = synced === null
-        reference = synced ?? reference
-      } catch {
-        syncFailed = true
-      } finally {
-        lock.current = false
-        setSyncing(null)
+    lock.current = true
+    setSyncing(account.id)
+    try {
+      const prepared = await prepareBalanceReference({ read: () => readBalance(account.id), sync: () => sync(account.id) })
+      if (prepared) {
+        setEditing({ type: 'balance', account, ...prepared })
+      } else {
+        setError('Impossible de vérifier la dernière synchronisation. Réessaie d’ouvrir la saisie du solde.')
       }
+    } catch {
+      setError('Impossible de vérifier la dernière synchronisation. Réessaie d’ouvrir la saisie du solde.')
+    } finally {
+      lock.current = false
+      setSyncing(null)
     }
-    setEditing({ type: 'balance', account, reference, syncFailed })
   }
 
   function getReturnFocus() {
@@ -84,17 +89,21 @@ export function useAccountActions({ refresh, write, sync }: {
     }
   }
 
-  async function change({ command, message, undoing }: Change) {
-    if (lock.current) {
+  async function change({ command, message, undoAt, creationKey }: Change) {
+    const observed = undoAt ?? (editing ? openedAt.current : version)
+    if (lock.current || observed === null) {
       return
     }
     lock.current = true
     setPending(true)
     setError(null)
     try {
-      const result = await write({ data: command })
+      const result = await write({ data: { command, expected: observed, creationKey } })
       if (!result.ok) {
-        setError(refusalMessage(result.code))
+        setError(result.code === 'STALE_BUDGET' ? await refreshStaleBudget(refresh) : refusalMessage(result.code))
+        if (undoAt && result.code === 'STALE_BUDGET') {
+          setNotice(null)
+        }
         return
       }
       let text = message
@@ -103,7 +112,7 @@ export function useAccountActions({ refresh, write, sync }: {
       } catch {
         text = `${message}. Recharge la page pour actualiser les montants.`
       }
-      setNotice({ text, undo: undoing ? null : accountUndo({ result, command }) })
+      setNotice({ text, version: result.version, undo: undoAt ? null : accountUndo({ result, command }) })
       if (editing) {
         dismiss()
       }
@@ -117,7 +126,7 @@ export function useAccountActions({ refresh, write, sync }: {
 
   function undo() {
     if (notice?.undo) {
-      void change({ command: notice.undo, message: 'Modification annulée', undoing: true })
+      void change({ command: notice.undo, message: 'Modification annulée', undoAt: notice.version })
     }
   }
 
@@ -126,6 +135,8 @@ export function useAccountActions({ refresh, write, sync }: {
 
 function refusalMessage(code: BudgetRefusal) {
   switch (code) {
+    case 'CREATION_KEY_REUSED':
+      return 'Cette saisie a déjà été enregistrée avec d’autres valeurs. Vérifie la liste avant de recommencer.'
     case 'OPERATION_PENDING':
       return 'Attends que la banque comptabilise cette opération avant de la modifier.'
     case 'OPERATION_LINKED':

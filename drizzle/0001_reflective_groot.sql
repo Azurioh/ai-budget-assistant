@@ -20,6 +20,16 @@ CREATE TABLE "budget_months" (
 	CONSTRAINT "budget_month_savings_range" CHECK ("budget_months"."planned_savings_cents" between 0 and 1000000000)
 );
 --> statement-breakpoint
+CREATE TABLE "budget_revisions" (
+	"revision" integer PRIMARY KEY NOT NULL,
+	"carry" jsonb,
+	"creation_key" uuid,
+	"creation" jsonb,
+	CONSTRAINT "budget_revisions_creation_key_unique" UNIQUE("creation_key"),
+	CONSTRAINT "budget_revision_positive" CHECK ("budget_revisions"."revision" > 0),
+	CONSTRAINT "budget_revision_creation_pair" CHECK (("budget_revisions"."creation_key" is null) = ("budget_revisions"."creation" is null))
+);
+--> statement-breakpoint
 CREATE TABLE "fixed_charges" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"month" date NOT NULL,

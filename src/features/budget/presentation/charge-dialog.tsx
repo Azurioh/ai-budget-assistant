@@ -1,3 +1,4 @@
+import { useCreationKey } from '@/features/budget/presentation/use-creation-key'
 import { useId, useState, type FormEvent } from 'react'
 import { GlassButton } from '@/components/liquid-glass/glass-button'
 import { GlassDialog, GlassDialogContent, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
@@ -16,6 +17,7 @@ export function ChargeDialog({ budget, charge, model }: {
   charge: FixedCharge | null
   model: ReturnType<typeof useChargeActions>
 }) {
+  const creationKey = useCreationKey()
   const [validation, setValidation] = useState<Extract<ReturnType<typeof buildChargeSave>, { ok: false }> | null>(null)
   const [operationId, setOperationId] = useState<string | null>(null)
   const errorId = useId()
@@ -41,7 +43,7 @@ export function ChargeDialog({ budget, charge, model }: {
     if (charge && charge.paidOn === null && result.command.fields.paidOn !== null) {
       message = 'Charge marquée comme payée'
     }
-    void change({ command: result.command, message })
+    void change({ command: result.command, message, creationKey: charge ? undefined : creationKey() })
   }
 
   function link() {
@@ -54,7 +56,7 @@ export function ChargeDialog({ budget, charge, model }: {
     <GlassDialog open onOpenChange={(open) => { if (!open) { close() } }}>
       <GlassDialogContent tint={0.86} className="income-dialog charge-dialog" finalFocus={getReturnFocus}>
         <GlassDialogTitle>{charge ? 'Modifier la charge' : 'Ajouter une charge'}</GlassDialogTitle>
-        <form className="income-form" noValidate onSubmit={submit}>
+        <form method="post" className="income-form" noValidate onSubmit={submit}>
           <fieldset className="income-form-fields" disabled={pending}>
             <DialogField label="Nom de la charge">
               <input name="name" required autoComplete="off" defaultValue={charge?.name}

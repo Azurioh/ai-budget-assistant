@@ -39,7 +39,18 @@ function setup(seed: ConstructorParameters<typeof InMemoryBudgetRepository>[0] =
   })
   const clock = { now: () => NOW, monotonicMs: () => 0 }
   const getServices = () => ({ repository, clock })
-  const write = (data: unknown) => handleWriteBudget({ data, getServices })
+  let revision = 0
+  let nextKey = 0
+  const write = async <T extends { action: string; id?: string }>(command: T) => {
+    const creates = command.action === 'create-savings-answer'
+      || (['save-income', 'save-charge', 'save-savings'].includes(command.action) && command.id === undefined)
+    const creationKey = creates ? `e1100000-0000-4000-8000-${String(++nextKey).padStart(12, '0')}` : undefined
+    const result = await handleWriteBudget({ data: { command, expected: { month: SETTINGS.month, revision }, creationKey }, getServices })
+    if (result.ok) {
+      revision = result.version.revision
+    }
+    return result
+  }
   const read = () => repository.readMonth({ month: SETTINGS.month, now: NOW })
   return { write, read, repository, getServices }
 }
@@ -64,7 +75,7 @@ describe('budget input boundary', () => {
     await expect(write({ action: 'save-income', fields: { ...INCOME, amountCents: 1, source: 'a' } }))
       .resolves.toMatchObject({ ok: true, record: { amountCents: 1 } })
     await expect(write({ action: 'save-income', fields: {
-      ...INCOME, amountCents: 1_000_000_000, source: 'z'.repeat(120), expectedOn: '2028-02-29',
+      ...INCOME, amountCents: 1_000_000_000, source: 'z'.repeat(120), expectedOn: TODAY,
     } })).resolves.toMatchObject({ ok: true, record: { amountCents: 1_000_000_000 } })
     await expect(write(SAVINGS_SAVE)).resolves.toMatchObject({ ok: true, record: { balanceCents: 0 } })
     await expect(write({ ...SAVINGS_SAVE, fields: { name: 'Réserve', balanceCents: -1 } }))
@@ -194,5 +205,61 @@ describe('budget input boundary', () => {
       error.mockRestore()
       warn.mockRestore()
     }
+  })
+})
+
+describe('write isolation', () => {
+  it('refuses a stale settings patch and stale undo after a later edit', async () => {
+    const { getServices } = setup()
+    const apply = (command: unknown, revision: number, month = SETTINGS.month, creationKey?: string) =>
+      handleWriteBudget({ data: { command, expected: { month, revision }, creationKey }, getServices })
+    await expect(apply({ action: 'save-settings', plannedSavingsCents: 500 }, 0)).resolves.toMatchObject({ ok: true })
+    await expect(apply({ action: 'save-settings', activity: 'sales' }, 0)).resolves.toEqual({ ok: false, code: 'STALE_BUDGET' })
+    await expect(apply({ action: 'save-settings', activity: 'sales' }, 1, '2026-09-01')).resolves.toEqual({ ok: false, code: 'STALE_BUDGET' })
+    await expect(apply({ action: 'save-settings', activity: 'sales' }, 1))
+      .resolves.toMatchObject({ ok: true, record: { plannedSavingsCents: 500, activity: 'sales' } })
+    const created = await apply({ action: 'save-income', fields: INCOME }, 2, SETTINGS.month, INCOME_ID)
+    if (!created.ok || !created.record || !('source' in created.record)) {
+      expect.unreachable('Failed to create income')
+    }
+    await expect(apply({ action: 'save-income', id: created.record.id, fields: { ...INCOME, amountCents: 800 } }, 3))
+      .resolves.toMatchObject({ ok: true })
+    await expect(apply({ action: 'delete-income', id: created.record.id }, 3)).resolves.toEqual({ ok: false, code: 'STALE_BUDGET' })
+    await expect(apply({ action: 'restore-income', record: created.record }, 3)).resolves.toEqual({ ok: false, code: 'STALE_BUDGET' })
+  })
+
+  it.each([
+    [{ action: 'save-income', fields: INCOME }, { source: 'Autre mission' }],
+    [{ action: 'save-charge', fields: { name: 'Loyer', amountCents: 500, day: 14, paidOn: null } }, { amountCents: 800 }],
+    [SAVINGS_SAVE, { balanceCents: 500 }],
+    [{ ...SAVINGS_SAVE, action: 'create-savings-answer', transactionId: OPERATION_ID }, { balanceCents: 500 }],
+  ])('replays the original result for a retried $action without another write', async (command, patch) => {
+    const { getServices, read } = setup({ operations: [{ ...DEBIT, id: OPERATION_ID }] })
+    const apply = (input: unknown) => handleWriteBudget({
+      data: { command: input, expected: { month: SETTINGS.month, revision: 0 }, creationKey: OTHER_ACCOUNT }, getServices,
+    })
+    const first = await apply(command)
+    expect(first).toMatchObject({ ok: true })
+    const after = await read()
+    await expect(apply(command)).resolves.toEqual(first)
+    await expect(apply({ ...command, fields: { ...command.fields, ...patch } }))
+      .resolves.toEqual({ ok: false, code: 'CREATION_KEY_REUSED' })
+    expect(await read()).toEqual(after)
+  })
+
+  it('keeps ordinary income edits in the current month and allows a verified carry inverse', async () => {
+    const old = { ...INCOME, id: INCOME_ID, expectedOn: '2026-09-20', transactionId: null, createdAt: NOW }
+    const { getServices } = setup({ incomes: [old] })
+    const apply = (command: unknown, revision: number) =>
+      handleWriteBudget({ data: { command, expected: { month: SETTINGS.month, revision } }, getServices })
+    await expect(apply({ action: 'save-income', id: INCOME_ID, fields: INCOME }, 0))
+      .resolves.toEqual({ ok: false, code: 'INCOME_OUTSIDE_MONTH' })
+    await expect(apply({ action: 'report-income', id: INCOME_ID }, 0))
+      .resolves.toMatchObject({ ok: true, record: { expectedOn: TODAY } })
+    await expect(apply({ action: 'save-income', id: INCOME_ID, fields: { ...INCOME, expectedOn: old.expectedOn } }, 1))
+      .resolves.toEqual({ ok: false, code: 'INCOME_OUTSIDE_MONTH' })
+    await expect(apply({ action: 'restore-income', record: old }, 1))
+      .resolves.toEqual({ ok: false, code: 'INCOME_OUTSIDE_MONTH' })
+    await expect(apply({ action: 'undo-report-income', id: INCOME_ID }, 1)).resolves.toMatchObject({ ok: true, record: old })
   })
 })

@@ -48,7 +48,7 @@ export async function readBudget(params: { repository: BudgetRepository; clock: 
     }
   })
   return {
-    today, settings, incomes: currentIncomes, previousUnreceived, charges, savings, operations: monthlyOperations,
+    today, version: { month, revision: snapshot.revision }, settings, incomes: currentIncomes, previousUnreceived, charges, savings, operations: monthlyOperations,
     linkable, links, questions, currentAccounts,
     questionCount: questions.length,
     calculation: calculateBudget({ today, settings, incomes: currentIncomes, charges, operations: monthlyOperations }),

@@ -1,9 +1,11 @@
+import type { CreationReceipt, IncomeCarry } from '@/features/budget/application/budget-version'
 import type {
   AccountBalance, BudgetMonth, BudgetOperation, CurrentAccount, FixedCharge, Income, OperationCorrection, SavingsAccount,
 } from '@/features/budget/domain/budget-records'
 
 /** Rows used to display the active month. */
 export interface BudgetSnapshot {
+  revision: number
   settings: BudgetMonth
   incomes: Income[]
   charges: FixedCharge[]
@@ -16,6 +18,9 @@ export interface BudgetSnapshot {
 
 /** Storage operations sharing one transaction for validation and mutation. */
 export interface BudgetTransaction {
+  readRevision(): Promise<{ revision: number; carry: IncomeCarry | null }>
+  findCreation(params: { key: string; content: string }): Promise<Omit<CreationReceipt, 'key' | 'content'> | 'conflict' | null>
+  appendRevision(params: { revision: number; carry?: IncomeCarry; creation?: CreationReceipt }): Promise<void>
   openMonth(params: { month: string; now: Date }): Promise<BudgetMonth>
   saveMonth(record: BudgetMonth): Promise<void>
   readIncomes(month: string): Promise<Income[]>

@@ -1,3 +1,4 @@
+import { useCreationKey } from '@/features/budget/presentation/use-creation-key'
 import { useId, useState, type FormEvent } from 'react'
 import { GlassButton } from '@/components/liquid-glass/glass-button'
 import { GlassDialogFooter } from '@/components/liquid-glass/glass-dialog'
@@ -16,6 +17,7 @@ type Target = Balance | { type: 'savings'; account: SavingsAccount | null } | { 
  * @returns The form for a balance, a savings account or a new account with its transfer answer.
  */
 export function AccountAmountForm({ target, model, cancel }: { target: Target; model: Model; cancel: () => void }) {
+  const creationKey = useCreationKey()
   const { pending, change } = model
   const validationId = useId()
   const [validation, setValidation] = useState<{ field: 'name' | 'amount'; message: string } | null>(null)
@@ -50,11 +52,11 @@ export function AccountAmountForm({ target, model, cancel }: { target: Target; m
       ? { action: 'create-savings-answer', transactionId: target.id, fields }
       : { action: 'save-savings', id: target.account?.id, fields }
     setValidation(null)
-    void change({ command, message: target.type === 'operation' ? 'Compte ajouté et virement classé' : 'Compte épargne enregistré' })
+    void change({ command, creationKey: savingsAccount ? undefined : creationKey(), message: target.type === 'operation' ? 'Compte ajouté et virement classé' : 'Compte épargne enregistré' })
   }
 
   return (
-    <form className="income-form" noValidate onSubmit={submit}>
+    <form method="post" className="income-form" noValidate onSubmit={submit}>
       <fieldset className="income-form-fields" disabled={pending}>
         {target.type === 'balance'
           ? <p className="budget-subtle">Saisis le solde comptabilisé affiché par ta banque, sans les opérations en attente.</p>

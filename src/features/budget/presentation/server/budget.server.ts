@@ -3,7 +3,7 @@ import type { BudgetRepository } from '@/features/budget/application/budget.repo
 import { readBudget } from '@/features/budget/application/read-budget'
 import { writeBudget } from '@/features/budget/application/write-budget'
 import { getBudgetModule } from '@/features/budget/infrastructure/budget.module.server'
-import { parseBudgetCommand } from '@/features/budget/presentation/server/budget-input.server'
+import { parseBudgetMutation } from '@/features/budget/presentation/server/budget-input.server'
 import { logEvent } from '@/shared/logging/logger.server'
 import type { DateProvider } from '@/shared/providers/date.provider'
 
@@ -26,12 +26,12 @@ export async function handleReadBudget(getServices: GetServices = getBudgetModul
  * @returns Undo data or a safe error response.
  */
 export async function handleWriteBudget(params: { data: unknown; getServices?: GetServices }): Promise<BudgetWriteResult> {
-  const command = parseBudgetCommand(params.data)
-  if (command === null) {
+  const mutation = parseBudgetMutation(params.data)
+  if (mutation === null) {
     return { ok: false, code: 'INVALID_INPUT' }
   }
   try {
-    return await writeBudget({ command, ...(params.getServices ?? getBudgetModule)() })
+    return await writeBudget({ mutation, ...(params.getServices ?? getBudgetModule)() })
   } catch {
     logEvent({ event: 'budget_write_failed', errorCode: STORAGE_CODE })
     return { ok: false, code: STORAGE_CODE }

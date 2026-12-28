@@ -13,12 +13,13 @@ import { useAccountActions } from '@/features/budget/presentation/use-account-ac
 const dashboardSearch = z.object({
   account: z.uuid().optional().catch(undefined),
   page: z.int().positive().catch(1),
+  typeConserve: z.literal(1).optional().catch(undefined),
 })
 
 /** Loads budget and bank display data, keeping the history filter and page in the URL. */
 export const Route = createFileRoute('/comptes')({
   validateSearch: dashboardSearch,
-  loaderDeps: ({ search }) => search,
+  loaderDeps: ({ search: { account, page } }) => ({ account, page }),
   loader: async ({ deps }) => {
     const [result, budgetResult] = await Promise.all([getBankDashboard({ data: deps }), getBudgetMonth()])
     return { result, budgetResult }
@@ -34,21 +35,17 @@ function Comptes() {
   const bank = useBankDashboard({ result, refresh: router.invalidate })
   const budget = budgetResult.ok ? budgetResult.budget : null
 
-  async function syncBalance(accountId: string) {
-    if (!await bank.sync(accountId)) {
-      return null
-    }
-    const updated = await getBudgetMonth()
-    return updated.ok ? updated.budget.currentAccounts.find(({ id }) => id === accountId)?.lastBookedSyncAt ?? null : null
-  }
-
-  const model = useAccountActions({ refresh: () => router.invalidate({ sync: true }), write: saveBudget, sync: syncBalance })
+  const model = useAccountActions({
+    version: budget?.version ?? null, refresh: () => router.invalidate({ sync: true }),
+    write: saveBudget, readBalance, sync: bank.sync,
+  })
   const accounts = new Map(budget?.currentAccounts.map((account) => [account.id, account]))
 
   return (
     <BankDashboardPage
       {...bank}
       query={query}
+      authorizationNotice={query.typeConserve === 1 ? 'Le type du compte a été conservé. Pour le changer, délie d’abord les revenus liés à ce compte.' : undefined}
       setQuery={(search) => { void navigate({ search, resetScroll: false }) }}
       balance={(id) => {
         const account = accounts.get(id)
@@ -64,4 +61,9 @@ function Comptes() {
       </>}
     />
   )
+}
+
+async function readBalance(accountId: string) {
+  const updated = await getBudgetMonth()
+  return updated.ok ? updated.budget.currentAccounts.find(({ id }) => id === accountId) ?? null : null
 }

@@ -1,7 +1,8 @@
 import { sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { accounts, authAttempts, connections, syncRuns, transactions } from '@/shared/database/bank-sync-schema.server'
-import { accountBalances, operationCorrections } from '@/shared/database/budget-schema.server'
+import { LOCK_BUDGET, readBudgetRevision } from '@/shared/database/budget-revision.server'
+import { accountBalances, budgetRevisions, operationCorrections } from '@/shared/database/budget-schema.server'
 import { databaseOperation } from '@/shared/database/database-operation.server'
 
 /** @param db PostgreSQL database handle.
@@ -10,6 +11,11 @@ import { databaseOperation } from '@/shared/database/database-operation.server'
  */
 export async function deleteBankData(db: NodePgDatabase): Promise<'wiped' | 'vacuum-failed'> {
   await databaseOperation(() => db.transaction(async (tx) => {
+    await tx.execute(LOCK_BUDGET)
+    const { revision } = await readBudgetRevision(tx)
+    await tx.insert(budgetRevisions).values({ revision: revision + 1 })
+    await tx.update(budgetRevisions).set({ creation: null, creationKey: null })
+      .where(sql`${budgetRevisions.creation} ? 'previousCorrection'`)
     await tx.delete(operationCorrections)
     await tx.delete(accountBalances)
     await tx.delete(transactions)
@@ -20,7 +26,7 @@ export async function deleteBankData(db: NodePgDatabase): Promise<'wiped' | 'vac
   }))
 
   try {
-    await db.execute(sql`VACUUM FULL ${operationCorrections}, ${accountBalances}, ${transactions}, ${syncRuns},
+    await db.execute(sql`VACUUM FULL ${budgetRevisions}, ${operationCorrections}, ${accountBalances}, ${transactions}, ${syncRuns},
       ${accounts}, ${connections}, ${authAttempts}`)
     return 'wiped'
   } catch {

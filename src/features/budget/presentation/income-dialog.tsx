@@ -1,3 +1,5 @@
+import { nextMonth, shiftDay } from '@/features/budget/domain/budget-calendar'
+import { useCreationKey } from '@/features/budget/presentation/use-creation-key'
 import { useId, useState, type FormEvent } from 'react'
 import { GlassButton } from '@/components/liquid-glass/glass-button'
 import { GlassDialog, GlassDialogContent, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
@@ -32,6 +34,8 @@ export function IncomeDialog({ budget, income, model }: {
   income: Income | null
   model: ReturnType<typeof useIncomeActions>
 }) {
+  const creationKey = useCreationKey()
+  const [month] = useState(budget.version.month)
   const [certainty, setCertainty] = useState<string>(income?.certainty ?? 'sure')
   const [accountKind, setAccountKind] = useState<string>(income?.accountKind ?? 'professional')
   const [received, setReceived] = useState(income?.receivedOn != null)
@@ -57,7 +61,7 @@ export function IncomeDialog({ budget, income, model }: {
     }
     setValidation(null)
     const message = result.markedReceived ? 'Revenu marqué comme reçu' : income ? 'Revenu modifié' : 'Revenu ajouté'
-    void change({ command: result.command, message, markedReceived: result.markedReceived })
+    void change({ command: result.command, message, markedReceived: result.markedReceived, creationKey: income ? undefined : creationKey() })
   }
 
   function link() {
@@ -73,7 +77,7 @@ export function IncomeDialog({ budget, income, model }: {
     <GlassDialog open onOpenChange={(open) => { if (!open) { close() } }}>
       <GlassDialogContent tint={0.86} className="income-dialog" finalFocus={getReturnFocus}>
         <GlassDialogTitle>{income ? 'Modifier le revenu' : 'Ajouter un revenu'}</GlassDialogTitle>
-        <form className="income-form" noValidate onSubmit={submit}>
+        <form method="post" className="income-form" noValidate onSubmit={submit}>
           <fieldset className="income-form-fields" disabled={pending}>
             <DialogField label="Client ou source">
               <input name="source" required autoComplete="off" defaultValue={income?.source} />
@@ -97,7 +101,7 @@ export function IncomeDialog({ budget, income, model }: {
               <small>{accountKind === 'professional' ? 'Les cotisations sont mises de côté.' : 'Pas de cotisations sur ce revenu.'}</small>
             </div>
             <DialogField label="Date attendue">
-              <input type="date" name="expectedOn" required defaultValue={income?.expectedOn ?? budget.today} />
+              <input type="date" name="expectedOn" min={month} max={shiftDay({ date: nextMonth(month), days: -1 })} required defaultValue={income?.expectedOn ?? budget.today} />
             </DialogField>
             <label className="income-received">
               <input type="checkbox" checked={received} disabled={linked || pending}
