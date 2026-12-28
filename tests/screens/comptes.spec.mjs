@@ -101,3 +101,63 @@ test('keeps history collapsed by default and opens a direct filtered view', asyn
   await expect(history.getByText('Prélèvement fictif', { exact: true })).toBeVisible()
   await expect(history.getByText('Crédit fictif', { exact: true })).toHaveCount(0)
 })
+
+test('keeps history aligned with the URL when either read fails', async ({ page, app }) => {
+  const { perso, today } = await seedMonth(app.pool)
+  await app.pool.query(`
+    INSERT INTO transactions (account_id, source, status, dedup_key, amount_cents, currency, direction, effective_date, label, first_seen_at)
+    SELECT $1::uuid, 'bank', 'booked', 'page-' || n, 100, 'EUR', 'debit', $2::date - n, 'Opération page ' || n, now()
+    FROM generate_series(1, 50) AS pages(n)`, [perso, today])
+  await page.goto('/comptes')
+  const history = page.getByRole('region', { name: 'Historique des opérations' })
+  const filter = history.getByLabel('Filtrer par compte')
+  await history.getByText('Voir tout l’historique', { exact: true }).click()
+  await expect(history.getByText('Crédit fictif', { exact: true })).toBeVisible()
+  await app.pool.query('ALTER TABLE budget_months RENAME TO unavailable_budget_months')
+  try {
+    await filter.selectOption(perso)
+    await expect(page.getByText(/Impossible d’actualiser le budget/)).toBeVisible()
+    await expect(filter).toHaveValue(perso)
+    await expect(history.getByText('Crédit fictif', { exact: true })).toHaveCount(0)
+    await expect(history.getByText('Prélèvement fictif', { exact: true })).toBeVisible()
+    await app.pool.query('ALTER TABLE sync_runs RENAME TO unavailable_sync_runs')
+    try {
+      const retryBudget = page.getByRole('button', { name: 'Réessayer', exact: true })
+      await retryBudget.click()
+      await expect(retryBudget).toBeEnabled()
+      await expect(history.getByText('Prélèvement fictif', { exact: true })).toBeVisible()
+      await history.getByRole('button', { name: 'Suivante' }).click()
+      await expect(page).toHaveURL(/page=2/)
+      await expect(history.getByRole('alert')).toContainText('Impossible de charger les données bancaires')
+      await expect(history.getByText('Prélèvement fictif', { exact: true })).toHaveCount(0)
+    } finally {
+      await app.pool.query('ALTER TABLE unavailable_sync_runs RENAME TO sync_runs')
+    }
+  } finally {
+    await app.pool.query('ALTER TABLE unavailable_budget_months RENAME TO budget_months')
+  }
+  await history.getByRole('button', { name: 'Réessayer' }).click()
+  await expect(history.getByText('Page 2 sur 2')).toBeVisible()
+  await expect(history.getByText('Opération page 50', { exact: true })).toBeVisible()
+  await expect(history.getByText('Prélèvement fictif', { exact: true })).toHaveCount(0)
+})
+
+test('ends the sync polling state even while the budget read fails', async ({ page, app }) => {
+  const { pro } = await seedMonth(app.pool)
+  await app.pool.query(`
+    INSERT INTO sync_runs (account_id, status, strategy, started_at)
+    VALUES ($1, 'running', 'default', now())`, [pro])
+  await page.clock.install()
+  await page.goto('/comptes')
+  const syncing = page.getByText(/^Synchronisation en cours\. La page s’actualise/)
+  await expect(syncing).toBeVisible()
+  await app.pool.query('ALTER TABLE budget_months RENAME TO unavailable_budget_months')
+  try {
+    await app.pool.query("UPDATE sync_runs SET status = 'succeeded', finished_at = now() WHERE status = 'running'")
+    await page.clock.fastForward(3_100)
+    await expect(page.getByText(/Impossible d’actualiser le budget/)).toBeVisible()
+    await expect(syncing).toBeHidden()
+  } finally {
+    await app.pool.query('ALTER TABLE unavailable_budget_months RENAME TO budget_months')
+  }
+})

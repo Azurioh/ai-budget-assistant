@@ -36,5 +36,6 @@ export function useBudgetDraft(current: Snapshot | null) {
     }
   }
 
-  return { expected, observed, open, clear, refuse, confirm, confirmRequired, waiting: draft?.refused === true && !newer }
+  const refusedMonth = draft?.refused ? draft.version.month : null
+  return { expected, observed, open, clear, refuse, confirm, confirmRequired, refusedMonth, waiting: refusedMonth !== null && !newer }
 }

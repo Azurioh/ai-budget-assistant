@@ -54,6 +54,29 @@ test('shows useful empty copy and recovers a failed read by retrying', async ({ 
   await expect(page.getByText(/Aucune charge fixe ce mois-ci/)).toBeVisible()
 })
 
+test('persists a view selected during a failed budget read across retry and reload', async ({ page, app }) => {
+  await seedMonth(app.pool)
+  await page.clock.install()
+  await page.goto('/')
+  await expect(page.getByRole('radio', { name: 'Relevé' })).toBeChecked()
+  await app.pool.query('ALTER TABLE budget_months RENAME TO unavailable_budget_months')
+  const retry = page.getByRole('button', { name: 'Réessayer' })
+  const curve = page.getByRole('slider', { name: 'Jour du mois, rythme des dépenses' })
+  try {
+    await page.clock.fastForward(26 * 60 * 60 * 1000)
+    await expect(retry).toBeVisible()
+    await page.getByRole('radio', { name: 'Rythme' }).click()
+    await expect(curve).toBeVisible()
+  } finally {
+    await app.pool.query('ALTER TABLE unavailable_budget_months RENAME TO budget_months')
+  }
+  await retry.click()
+  await expect(retry).toBeHidden()
+  await expect(curve).toBeVisible()
+  await page.reload()
+  await expect(curve).toBeVisible()
+})
+
 async function expectTapTargets(page, section) {
   const undersized = await page.locator('a[href]:visible, .section-tab-bar [role="tab"]:visible')
     .evaluateAll((targets) => targets.filter((element) => element.getBoundingClientRect().height < 44)

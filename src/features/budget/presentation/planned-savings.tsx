@@ -1,7 +1,7 @@
 import { useBudgetDraft } from '@/features/budget/presentation/use-budget-draft'
 import { BudgetDraftReview } from '@/features/budget/presentation/budget-draft-review'
 import type { BudgetVersion } from '@/features/budget/application/budget-version'
-import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from 'react'
 import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider'
 import { GlassButton } from '@/components/liquid-glass/glass-button'
 import { dailyNote, euros, type BudgetDisplay } from '@/features/budget/presentation/budget-display'
@@ -23,7 +23,7 @@ type Gesture = { pointerId: number } | { key: string }
 export function PlannedSavings({ calculation, version, model }: {
   version: BudgetVersion
   calculation: BudgetDisplay['calculation']
-  model: Pick<ReturnType<typeof useChargeActions>, 'pending' | 'unavailable' | 'saveSettings'>
+  model: Pick<ReturnType<typeof useChargeActions>, 'pending' | 'unavailable' | 'saveSettings' | 'clearError'>
 }) {
   const { plannedSavingsCents, movedSavingsCents, savingsCents, remainingCents, daysLeft } = calculation
   const [draft, setDraft] = useState<number | null>(null)
@@ -36,6 +36,19 @@ export function PlannedSavings({ calculation, version, model }: {
   const errorId = useId()
   const disabled = model.pending || model.unavailable
   const blocked = disabled || exactDraft.confirmRequired || exactDraft.waiting
+  const matchedRefusal = !disabled && !exactDraft.waiting && exactDraft.refusedMonth === version.month
+    && exact !== null && typedEuros.safeParse(exact).data === plannedSavingsCents
+  const { clear } = exactDraft
+  const { clearError } = model
+
+  useEffect(() => {
+    if (matchedRefusal) {
+      clear()
+      setExact(null)
+      setInvalid(false)
+      clearError()
+    }
+  }, [matchedRefusal, clear, clearError])
 
   function clearExact() {
     exactDraft.clear()
@@ -169,7 +182,7 @@ export function PlannedSavings({ calculation, version, model }: {
               }} />
           </DialogField>
           <GlassButton type="submit" className="budget-action" disabled={blocked}>Enregistrer</GlassButton>
-          {exactDraft.confirmRequired && !disabled && <BudgetDraftReview month={version.month}
+          {exactDraft.confirmRequired && !disabled && !matchedRefusal && <BudgetDraftReview month={version.month}
             details={`Épargne prévue · ${euros(plannedSavingsCents)}`} confirm={exactDraft.confirm} />}
           {invalid && <p className="income-error" id={errorId} role="alert">Saisis un montant à partir de 0 €, avec deux décimales au maximum.</p>}
         </form>

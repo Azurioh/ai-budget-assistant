@@ -112,7 +112,8 @@ export function useChargeActions({ budget, refresh, unavailable, write }: {
     }
   }
 
-  return { editing, current, draft, pending, unavailable, error, notice, screen, open, close, getReturnFocus, change, saveSettings, undo }
+  const clearError = () => { setError(null) }
+  return { editing, current, draft, pending, unavailable, error, notice, screen, open, close, getReturnFocus, change, saveSettings, undo, clearError }
 }
 
 function undoFor({ result: { previous, record }, command }: {

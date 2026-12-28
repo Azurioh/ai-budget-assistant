@@ -1,12 +1,14 @@
 import type { ReactNode } from 'react'
 import { BankActionButton } from '@/features/bank-sync/presentation/bank-action-button'
-import type { DashboardQuery } from '@/features/bank-sync/application/ports/bank-dashboard.repository'
+import type { BankDashboard, DashboardQuery } from '@/features/bank-sync/application/ports/bank-dashboard.repository'
 import { BankAccountCard } from '@/features/bank-sync/presentation/bank-account-card'
 import { BANK_DATA_UNAVAILABLE } from '@/features/bank-sync/presentation/bank-dashboard-messages'
 import { BankTransactions } from '@/features/bank-sync/presentation/bank-transactions'
 import type { useBankDashboard } from '@/features/bank-sync/presentation/use-bank-dashboard'
 
 type PageProps = ReturnType<typeof useBankDashboard> & {
+  dashboard: BankDashboard | null
+  historyAvailable: boolean
   query: DashboardQuery
   setQuery: (query: DashboardQuery) => void
   balance?: (accountId: string) => ReactNode
@@ -22,9 +24,9 @@ type PageProps = ReturnType<typeof useBankDashboard> & {
  * @returns The account cards, observations and current transaction page.
  */
 export function BankDashboardPage(props: PageProps) {
-  const { result, action, notice } = props
+  const { dashboard, action, notice } = props
   const busy = action !== null || props.writesDisabled === true
-  const hasAccounts = result.ok && result.dashboard.accounts.length > 0
+  const hasAccounts = dashboard !== null && dashboard.accounts.length > 0
   return (
     <main className="bank-page">
       <header className="page-heading">
@@ -35,13 +37,13 @@ export function BankDashboardPage(props: PageProps) {
         {props.authorizationNotice && <p>{props.authorizationNotice}</p>}
         {notice && !notice.accountId && <p>{notice.text}</p>}
       </div>
-      {result.ok ? (
+      {dashboard ? (
         <div className="bank-columns">
           <div className="bank-account-stack">
             <section className="section" aria-labelledby="accounts-title">
               <h2 id="accounts-title">Comptes courants</h2>
               <div className="accounts">
-                {result.dashboard.accounts.map((account) => (
+                {dashboard.accounts.map((account) => (
                   <BankAccountCard
                     key={account.id}
                     account={account}
@@ -69,7 +71,11 @@ export function BankDashboardPage(props: PageProps) {
             {props.savings}
           </div>
           {props.monthlyOperations}
-          <BankTransactions dashboard={result.dashboard} query={props.query} setQuery={props.setQuery} />
+          <BankTransactions dashboard={dashboard} query={props.query} setQuery={props.setQuery}
+            unavailable={props.historyAvailable ? null : <div>
+              <p role="alert">{BANK_DATA_UNAVAILABLE}</p>
+              <BankActionButton type="button" disabled={action !== null} onClick={props.retryRead}>Réessayer</BankActionButton>
+            </div>} />
         </div>
       ) : (
         <section className="section panel" aria-label="Données bancaires indisponibles">

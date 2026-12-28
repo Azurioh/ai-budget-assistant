@@ -42,10 +42,6 @@ export function BudgetScreen(props: BudgetScreenProps) {
     if (savingView || view === next) {
       return
     }
-    if (unavailable) {
-      setView(next)
-      return
-    }
     setViewError(false)
     setSavingView(true)
     try {

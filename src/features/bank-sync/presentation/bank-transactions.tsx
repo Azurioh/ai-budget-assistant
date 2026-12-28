@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { BankActionButton } from '@/features/bank-sync/presentation/bank-action-button'
 import type { BankDashboard, DashboardQuery } from '@/features/bank-sync/application/ports/bank-dashboard.repository'
 import { bankAccountName, bankAmount, bankDate } from '@/features/bank-sync/presentation/bank-display'
@@ -12,6 +12,7 @@ export function BankTransactions(props: {
   dashboard: BankDashboard
   query: DashboardQuery
   setQuery: (query: DashboardQuery) => void
+  unavailable: ReactNode
 }) {
   const { dashboard, query, setQuery } = props
   const accounts = new Map(dashboard.accounts.map((account) => [account.id, bankAccountName(account)]))
@@ -37,7 +38,7 @@ export function BankTransactions(props: {
               {Array.from(accounts, ([id, name]) => <option value={id} key={id}>{name}</option>)}
             </select>
           </label>
-          {dashboard.transactions.length
+          {props.unavailable ?? (dashboard.transactions.length
             ? <ul className="panel transactions">
                 {dashboard.transactions.map((transaction) => (
                   <li key={transaction.id}>
@@ -54,8 +55,8 @@ export function BankTransactions(props: {
                   </li>
                 ))}
               </ul>
-            : <p>Aucune opération. Synchronisez un compte ou modifiez le filtre.</p>}
-          {pageCount > FIRST_PAGE && (
+            : <p>Aucune opération. Synchronisez un compte ou modifiez le filtre.</p>)}
+          {!props.unavailable && pageCount > FIRST_PAGE && (
             <nav className="pagination" aria-label="Pages de l’historique">
               <BankActionButton type="button" disabled={page <= FIRST_PAGE} onClick={() => setQuery({ ...query, page: page - 1 })}>Précédente</BankActionButton>
               <span>Page {page} sur {pageCount}</span>

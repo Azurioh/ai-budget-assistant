@@ -29,7 +29,7 @@ export const Route = createFileRoute('/comptes')({
       getBankDashboard({ data: deps }).catch(() => ({ ok: false, code: 'BANK_DATA_UNAVAILABLE' } as const)),
       readBudgetSnapshot(),
     ])
-    return { result, budget }
+    return { bank: { query: deps, result }, budget }
   },
   component: Comptes,
 })
@@ -37,13 +37,15 @@ export const Route = createFileRoute('/comptes')({
 function Comptes() {
   const router = useRouter()
   const loaded = Route.useLoaderData()
-  const { snapshot, unavailable } = useBudgetRead(loaded.result.ok && loaded.budget ? loaded : null)
-  const { result, budget } = snapshot ?? loaded
+  const { snapshot: budget, unavailable } = useBudgetRead(loaded.budget)
+  const { snapshot: lastBank } = useBudgetRead(loaded.bank.result.ok ? loaded.bank : null)
+  const dashboard = lastBank?.result.ok ? lastBank.result.dashboard : null
   const query = Route.useSearch()
   const navigate = Route.useNavigate()
-  const bank = useBankDashboard({ result, refresh: router.invalidate })
+  const bank = useBankDashboard({ result: loaded.bank.result, refresh: router.invalidate })
   const refresh = () => router.invalidate({ sync: true })
-  const readNotice = snapshot && unavailable ? <BudgetReadNotice refresh={refresh} /> : null
+  const readNotice = budget && unavailable ? <BudgetReadNotice refresh={refresh} /> : null
+  const historyAvailable = lastBank?.query.account === query.account && lastBank?.query.page === query.page
 
   useParisDayRefresh({ nextDay: budget?.nextDay, refresh })
   const model = useAccountActions({
@@ -55,8 +57,10 @@ function Comptes() {
   return (
     <BankDashboardPage
       {...bank}
+      dashboard={dashboard}
+      historyAvailable={historyAvailable}
       query={query}
-      writesDisabled={unavailable}
+      writesDisabled={unavailable || !loaded.bank.result.ok}
       authorizationNotice={query.typeConserve === 1 ? 'Le type du compte a été conservé. Pour le changer, délie d’abord les revenus liés à ce compte.' : undefined}
       setQuery={(search) => { void navigate({ search, resetScroll: false }) }}
       balance={(id) => {

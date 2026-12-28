@@ -116,5 +116,5 @@ export function useBankDashboard({ result, refresh }: { result: DashboardResult;
     }
   }
 
-  return { result, action, notice, isSyncing, connect, sync, correct, retryRead }
+  return { action, notice, isSyncing, connect, sync, correct, retryRead }
 }

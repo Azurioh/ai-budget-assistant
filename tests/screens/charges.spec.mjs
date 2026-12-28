@@ -93,6 +93,22 @@ test('keeps a refused savings amount until the current amount is explicitly conf
   expect((await app.pool.query('SELECT planned_savings_cents FROM budget_months')).rows[0].planned_savings_cents).toBe(30000)
 })
 
+test('clears a refused savings draft when the same amount was already saved', async ({ page, app }) => {
+  await seedMonth(app.pool)
+  await page.goto('/charges')
+  const exact = page.getByLabel('Montant exact en euros')
+  const save = page.locator('.savings-exact').getByRole('button', { name: 'Enregistrer', exact: true })
+  await exact.fill('300')
+  await app.pool.query('UPDATE budget_months SET planned_savings_cents = 30000')
+  await app.pool.query('INSERT INTO budget_revisions (revision) VALUES (1)')
+  await save.click()
+  await expect(exact).toHaveValue('300,00')
+  await expect(page.getByRole('button', { name: 'Confirmer et garder ma saisie' })).toHaveCount(0)
+  await expect(page.getByText(/Le budget a changé depuis l’affichage/)).toHaveCount(0)
+  const { rows } = await app.pool.query('SELECT revision FROM budget_revisions')
+  expect(rows.map(({ revision }) => Number(revision))).toEqual([1])
+})
+
 test('requires review of a newer activity before retrying a refused rate change', async ({ page, app }) => {
   await seedMonth(app.pool)
   await page.goto('/charges')
