@@ -55,6 +55,9 @@ export function incomeDate(income: Income) {
  * @returns The sure-income summary.
  */
 export function sureIncomeNote(calculation: BudgetDisplay['calculation']) {
+  if (calculation.sureCents === 0) {
+    return 'aucun revenu sûr saisi'
+  }
   return calculation.unreceivedSureCents > 0
     ? `dont ${euros(calculation.unreceivedSureCents)} pas encore reçus`
     : 'tous reçus'

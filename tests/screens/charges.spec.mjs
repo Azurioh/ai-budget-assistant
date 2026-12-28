@@ -11,7 +11,14 @@ test('commits the slider on release and keeps an exact amount above its maximum'
   await expect(track.locator('canvas')).toHaveCSS('visibility', 'hidden')
   const box = await hoverSliderTrack(track, 0.4)
   const y = box.y + box.height / 2
+  const thumb = track.locator(':scope > span[aria-hidden="true"] > span').last()
+  const rest = await thumb.boundingBox()
+  expect(box.height).toBeGreaterThanOrEqual(44)
+  expect(rest.height).toBeGreaterThanOrEqual(22)
+  expect(rest.height).toBeLessThanOrEqual(27)
   await page.mouse.down()
+  const pressed = await thumb.boundingBox()
+  expect(pressed.height).toBeLessThanOrEqual(rest.height + 3)
   await page.mouse.move(box.x + box.width * 0.6, y, { steps: 4 })
   await expect(slider).not.toHaveValue('0')
   expect(await saved()).toBe(0)
@@ -175,6 +182,25 @@ test('requires review of a savings change made during a slider drag', async ({ p
   await page.getByRole('button', { name: 'Enregistrer mon montant' }).click()
   await expect(page.getByText('Épargne prévue enregistrée', { exact: true })).toBeVisible()
   expect((await app.pool.query('SELECT planned_savings_cents FROM budget_months')).rows[0].planned_savings_cents).toBe(30000)
+})
+
+test('fits the undo notice without a scroll container even with classic scrollbars', async ({ page, app }) => {
+  await seedMonth(app.pool)
+  await page.goto('/charges')
+  await page.addStyleTag({ content: '*::-webkit-scrollbar { width: 13px; height: 13px; }' })
+  await page.getByRole('button', { name: /Charge fictive/ }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Nom de la charge').fill('Charge corrigée fictive')
+  await dialog.getByRole('button', { name: 'Enregistrer la charge' }).click()
+  const notice = page.locator('.budget-feedback').filter({ has: page.getByRole('button', { name: 'Annuler', exact: true }) })
+  await notice.getByRole('button', { name: 'Annuler', exact: true }).click()
+  const undone = page.locator('.budget-feedback').filter({ hasText: 'Modification annulée' })
+  await expect(undone).toBeVisible()
+  await expect(undone).toHaveCSS('overflow', 'visible')
+  expect(await undone.evaluate((card) => {
+    const text = card.querySelector('[role="status"]') ?? card.querySelector('p')
+    return text && card.getBoundingClientRect().bottom >= text.getBoundingClientRect().bottom
+  })).toBe(true)
 })
 
 async function hoverSliderTrack(track, fraction) {

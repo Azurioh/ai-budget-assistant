@@ -77,12 +77,14 @@ export function BankDashboardPage(props: PageProps) {
             </section>
             {props.savings}
           </div>
-          {props.monthlyOperations}
-          <BankTransactions dashboard={dashboard} query={props.query} setQuery={props.setQuery}
-            unavailable={props.historyAvailable ? null : <div>
-              <p role="alert">{BANK_DATA_UNAVAILABLE}</p>
-              {!props.bankReadFailed && <BankActionButton type="button" disabled={action !== null} onClick={props.retryRead}>Réessayer</BankActionButton>}
-            </div>} />
+          <div className="bank-operation-stack">
+            {props.monthlyOperations}
+            <BankTransactions dashboard={dashboard} query={props.query} setQuery={props.setQuery}
+              unavailable={props.historyAvailable ? null : <div>
+                <p role="alert">{BANK_DATA_UNAVAILABLE}</p>
+                {!props.bankReadFailed && <BankActionButton type="button" disabled={action !== null} onClick={props.retryRead}>Réessayer</BankActionButton>}
+              </div>} />
+          </div>
         </div>
       ) : (
         <section className="section panel" aria-label="Données bancaires indisponibles">

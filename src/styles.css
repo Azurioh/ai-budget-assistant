@@ -3,12 +3,18 @@
 @import 'tailwindcss/utilities.css' layer(utilities) source(none);
 @import '@fontsource-variable/figtree';
 @source './components/liquid-glass';
+@custom-variant dark (&:where(html[data-theme='dark'], html[data-theme='dark'] *));
 
 :root {
   color-scheme: light;
-  --bg: #f0f5f1;
+  --bg: #edf5e6;
+  --wash-green: #bbe3ca;
+  --wash-gold: #f7eab1;
+  --glass-fill: #ffffffe0;
+  --glass-edge: #fff;
+  --glass-shadow: #18584114;
   --ink: #0b1714;
-  --soft: #4a5f58;
+  --soft: #344b42;
   --line: #cad8d1;
   --panel: #fff;
   --accent: #f3d250;
@@ -22,21 +28,28 @@
   --space-34: 34px;
   --space-55: 55px;
   --target-min: 44px;
-  background: var(--bg);
+  background:
+    radial-gradient(ellipse at 10% 12%, var(--wash-green), transparent 60%),
+    radial-gradient(ellipse at 85% 24%, var(--wash-gold), transparent 58%),
+    var(--bg);
+  background-attachment: fixed;
   color: var(--ink);
   font: 1rem / 1.5 'Figtree Variable', system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --bg: #0b1714;
-    --ink: #f4f7f5;
-    --soft: #a9bdb7;
-    --line: #2a403a;
-    --panel: #13241f;
-    --mark: #f3d250;
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b1714;
+  --wash-green: #1a3e34;
+  --wash-gold: #38361c;
+  --glass-fill: #13241fea;
+  --glass-edge: #475b50;
+  --glass-shadow: #0003;
+  --ink: #f4f7f5;
+  --soft: #a9bdb7;
+  --line: #2a403a;
+  --panel: #13241f;
+  --mark: #f3d250;
 }
 
 *, *::before, *::after {
@@ -119,9 +132,10 @@ dt, .transaction-secondary, .transaction-date, .account > div:first-child > p {
   gap: var(--space-34);
 }
 
-.panel {
-  background: var(--panel);
-  border: 1px solid var(--line);
+.panel, .budget-block, .month-ledger {
+  background: var(--glass-fill);
+  border: 1px solid var(--glass-edge);
+  box-shadow: 0 var(--space-5) var(--space-21) var(--glass-shadow);
   border-radius: var(--space-21);
   padding: var(--space-21);
 }
@@ -278,14 +292,11 @@ details {
   flex-wrap: wrap;
 }
 
-@media (min-width: 900px) {
-  .bank-page {
-    padding-block-start: var(--space-55);
-  }
-
+@media (min-width: 1024px) {
   .bank-columns {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-55);
+    gap: var(--space-34);
+    align-items: start;
   }
 
   .connect-actions, .kind-form {
@@ -303,7 +314,7 @@ details {
 }
 
 :root {
-  --chart-area: #f3d250;
+  --chart-area: #f3d250b3;
   --chart-line: #1f6b57;
   --chart-pace: #4a5f58;
   --budget-bottom: 144px;
@@ -311,13 +322,11 @@ details {
   --budget-error: #a3260f;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --chart-area: #1f6b57;
-    --chart-line: #f3d250;
-    --chart-pace: #9cc4ba;
-    --budget-error: #ffb4a2;
-  }
+:root[data-theme="dark"] {
+  --chart-area: #1f6b57;
+  --chart-line: #f3d250;
+  --chart-pace: #9cc4ba;
+  --budget-error: #ffb4a2;
 }
 
 .section-tab-bar {
@@ -326,7 +335,7 @@ details {
   inset-inline-start: 50%;
   inset-block-end: calc(var(--space-13) + env(safe-area-inset-bottom));
   translate: -50% 0;
-  max-inline-size: calc(100vw - 2 * var(--space-13));
+  max-inline-size: calc(100% - 2 * var(--space-13));
 }
 
 .section-tab-bar [role="tab"], .budget-switch [role="radio"] {
@@ -512,12 +521,11 @@ button.amount-row:active {
 .month-ledger {
   margin-inline: var(--space-13);
   padding: var(--space-21);
-  border-radius: 21px;
-  background: var(--panel);
 }
 
 .month-ledger details {
   border-block-start: 1px solid var(--line);
+  padding-block: var(--space-5);
 }
 
 .month-ledger summary {
@@ -583,11 +591,26 @@ button.amount-row:active {
 }
 
 .month-aside, .month-under {
-  padding: var(--space-34) var(--space-21) var(--budget-bottom);
+  padding: var(--space-34) var(--space-21) 0;
+}
+
+.month-releve, .month-rythme {
+  padding-block-end: var(--budget-bottom);
+}
+
+.month-under-actions {
+  padding-inline: var(--space-21);
+}
+
+.month-under .amount-list + .amount-list {
+  border-block-start: 1px solid var(--line);
+  margin-block-start: var(--space-8);
+  padding-block-start: var(--space-8);
 }
 
 .month-chart {
   position: relative;
+  overflow: clip;
   padding-block-start: var(--space-13);
 }
 
@@ -601,9 +624,13 @@ button.amount-row:active {
   line-height: 1.15;
 }
 
+.month-chart-empty .month-under-actions {
+  margin-block-start: var(--space-13);
+}
+
 .chart-plot {
   position: relative;
-  block-size: 380px;
+  block-size: 250px;
   overflow: clip;
 }
 
@@ -659,13 +686,11 @@ button.amount-row:active {
 }
 
 .chart-amount {
-  position: absolute;
-  inset-inline-start: var(--space-21);
-  inset-block-end: 89px;
   display: grid;
   padding: var(--space-13) var(--space-21);
+  margin: var(--space-13) var(--space-21);
+  inline-size: fit-content;
   max-inline-size: calc(100% - 2 * var(--space-21));
-  pointer-events: none;
 }
 
 .chart-amount strong {
@@ -677,13 +702,6 @@ button.amount-row:active {
 
 .chart-amount small {
   font-size: .875rem;
-}
-
-.month-chart-empty .chart-amount {
-  position: relative;
-  inset: auto;
-  margin: var(--space-21);
-  inline-size: fit-content;
 }
 
 .income-heading {
@@ -706,8 +724,6 @@ button.amount-row:active {
   translate: -50% 0;
   inline-size: max-content;
   max-inline-size: calc(100% - 2 * var(--space-13));
-  max-block-size: 35dvh;
-  overflow: auto;
   padding: var(--space-8) var(--space-13);
   border: 1px solid var(--line);
   border-radius: 21px;
@@ -717,6 +733,7 @@ button.amount-row:active {
 
 .budget-feedback-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-13);
 }
@@ -789,9 +806,13 @@ button.amount-row:active {
   margin: 0;
 }
 
-@media (min-width: 900px) {
-  .budget-page {
-    padding-block-start: var(--space-55);
+@media (min-width: 1024px) {
+  :root {
+    --budget-bottom: var(--space-34);
+  }
+
+  .budget-page, .bank-page {
+    padding: 0;
   }
 
   .budget-primary {
@@ -800,87 +821,63 @@ button.amount-row:active {
 
   .month-bar {
     grid-template-columns: 1fr auto 1fr;
-    padding-inline: var(--space-55);
-    padding-block-start: var(--space-21);
+    padding: 0 0 var(--space-21);
   }
 
   .month-bar > .budget-switch {
     grid-area: auto;
   }
 
-  .month-releve {
+  .month-releve, .month-rythme, .income-page {
     display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
     gap: var(--space-34);
-    padding: var(--space-34) var(--space-34) var(--budget-bottom);
+    align-items: start;
   }
 
-  .month-hero {
-    position: sticky;
-    inset-block-start: var(--space-34);
-    align-self: start;
+  .month-releve, .month-rythme {
+    padding-block-end: 0;
+  }
+
+  .month-detail {
+    display: grid;
+    gap: var(--space-34);
+  }
+
+  .month-hero, .month-under-actions, .month-aside, .month-under {
     padding: 0;
+  }
+
+  .month-hero h1 {
+    margin-block-start: 0;
   }
 
   .month-hero strong {
-    font-size: clamp(3.5rem, 6vw, 4.75rem);
+    font-size: clamp(2.75rem, 4.5vw, 4.75rem);
   }
 
-  .month-ledger {
+  .month-ledger, .chart-amount, .income-groups {
     margin: 0;
-    padding: var(--space-34);
   }
 
-  .month-aside {
-    grid-column: 2;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .month-chart, .month-chart > h1, .month-chart > p {
     padding: 0;
   }
 
-  .month-under, .income-groups {
-    gap: var(--space-55);
-  }
-
-  .month-under {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    padding-inline: var(--space-55);
-  }
-
-  .month-under-actions {
-    grid-column: 1 / -1;
-  }
-
-  .income-groups {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .month-chart {
-    padding-block-start: var(--space-34);
-  }
-
-  .month-chart > h1, .month-chart > p, .chart-tick:not(.chart-today) {
-    padding-inline: var(--space-55);
-  }
-
   .month-chart h1 {
-    font-size: 2.75rem;
-  }
-
-  .chart-plot {
-    block-size: 420px;
-  }
-
-  .chart-pace {
-    inset-inline: 64% auto;
-    inset-block-start: 50%;
+    margin-block-start: 0;
   }
 
   .chart-amount {
-    inset-inline-start: max(var(--space-55), calc(45.16% - 144px));
+    margin-block-start: var(--space-13);
   }
 
-  .chart-amount strong {
-    font-size: 3.4375rem;
+  .chart-plot {
+    block-size: 280px;
+  }
+
+  .budget-screen .budget-feedback, .bank-page .budget-feedback {
+    inset-block-end: var(--space-21);
   }
 }
 
@@ -908,6 +905,12 @@ button.amount-row:active {
   align-items: start;
   gap: var(--space-34);
   grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 1024px) {
+  .charges-columns {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  }
 }
 
 .charges-page .budget-block h2, .charges-panel dl > div {
@@ -978,6 +981,14 @@ button.amount-row:active {
   overflow-clip-margin: var(--space-13);
 }
 
+.charges-slider [data-slot="slider-track"] {
+  min-block-size: var(--target-min);
+}
+
+.charges-slider [data-slot="slider-track"] > canvas {
+  top: calc(50% - 30px) !important;
+}
+
 .charges-slider label {
   color: var(--ink);
 }
@@ -1012,12 +1023,6 @@ button.amount-row:active {
   margin-block-start: var(--space-13);
 }
 
-@media (min-width: 900px) {
-  .charges-columns {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-55);
-  }
-}
 
 .amount-who small, .month-ledger small {
   font-weight: 400;
@@ -1045,7 +1050,7 @@ button.amount-row:active {
   }
 }
 
-.bank-account-stack {
+.bank-account-stack, .bank-operation-stack {
   display: grid;
   min-inline-size: 0;
   align-content: start;
@@ -1130,6 +1135,103 @@ button.amount-row:active {
   background: var(--panel);
 }
 
-.bank-columns > [aria-labelledby="transactions-title"] {
-  grid-column: 1 / -1;
+
+.app-shell {
+  max-inline-size: 1440px;
+  margin-inline: auto;
+}
+
+.app-content {
+  min-inline-size: 0;
+}
+
+.app-rail {
+  display: none;
+}
+
+.app-phone-theme {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--space-8) var(--space-21) 0;
+}
+
+.app-theme [role="group"] {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: var(--space-13);
+  background: var(--glass-fill);
+}
+
+.app-theme button {
+  min-block-size: var(--target-min);
+  border: 0;
+  border-radius: var(--space-13);
+  padding-inline: var(--space-8);
+  background: transparent;
+  color: var(--ink);
+  font-size: .875rem;
+  cursor: pointer;
+}
+
+.app-theme button[aria-pressed="true"], .app-rail a[aria-current="page"] {
+  background: var(--mark);
+  color: var(--panel);
+}
+
+.app-theme :focus-visible, .app-rail :focus-visible {
+  outline: 3px solid var(--mark);
+  outline-offset: 3px;
+}
+
+@media (min-width: 1024px) {
+  .section-tab-bar, .app-phone-theme {
+    display: none;
+  }
+
+  .app-shell {
+    display: grid;
+    grid-template-columns: 184px minmax(0, 1fr);
+    gap: var(--space-34);
+    align-items: start;
+    padding: var(--space-34);
+  }
+
+  .app-rail {
+    position: sticky;
+    inset-block-start: var(--space-34);
+    display: grid;
+    gap: var(--space-21);
+    padding: var(--space-21) var(--space-13);
+    border-color: var(--glass-edge);
+    color: var(--ink);
+  }
+
+  .app-name {
+    font-size: 1.125rem;
+    font-weight: 650;
+    line-height: 1.2;
+  }
+
+  .app-rail nav {
+    display: grid;
+    gap: var(--space-5);
+  }
+
+  .app-rail a {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    min-block-size: var(--target-min);
+    border-radius: var(--space-13);
+    padding-inline: var(--space-8);
+    color: var(--ink);
+    text-decoration: none;
+    font-weight: 600;
+  }
+
+  .app-rail a span, .app-rail a svg {
+    display: block;
+    inline-size: var(--space-21);
+    block-size: var(--space-21);
+  }
 }

@@ -161,7 +161,7 @@ export function PlannedSavings({ calculation, version, model }: {
         <fieldset className="charges-slider" disabled={blocked} onPointerDownCapture={beginPointer} onPointerUp={finishPointer}
           onPointerCancel={finishPointer} onLostPointerCapture={finishPointer} onKeyDownCapture={beginKey} onKeyUp={finishKey}
           onBlur={() => { if (gesture.current && 'key' in gesture.current) { finishGesture(true) } }}>
-          <RangeSlider label="Par mois, en euros" color={VERT_TINT} min={0} max={SLIDER_MAX} step={SLIDER_STEP} size="lg"
+          <RangeSlider label="Par mois, en euros" color={VERT_TINT} min={0} max={SLIDER_MAX} step={SLIDER_STEP} size="md" lensScale={0.57} motionStretch={0}
             value={Math.min((draft ?? plannedSavingsCents) / CENTS_PER_EURO, SLIDER_MAX)} onChange={updateSlider} />
         </fieldset>
         <form method="post" className="savings-exact" noValidate onSubmit={(event) => { void saveExact(event) }}>

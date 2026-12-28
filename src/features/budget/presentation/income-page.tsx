@@ -27,14 +27,16 @@ export function IncomePage({ budget, add, open, report, pending }: {
   const suggested = new Set(budget.links.filter(({ kind }) => kind === 'income').map(({ recordId }) => recordId))
   return (
     <div className="budget-page income-page">
-      <header className="income-heading">
-        <h1>Revenus</h1>
-        <p>{euros(calculation.sureCents)} sûrs · {monthLabel(budget.settings.month)}, {sureIncomeNote(calculation)}.</p>
-        {estimate && <p>{estimate}</p>}
-        <p>Reste à dépenser <strong className="amount-number">{euros(calculation.remainingCents)}</strong></p>
-      </header>
-      <AddIncomeButton onClick={add} />
-      <BudgetNotices budget={budget} />
+      <div className="income-overview">
+        <header className="income-heading">
+          <h1>Revenus</h1>
+          <p>{euros(calculation.sureCents)} sûrs · {monthLabel(budget.settings.month)}, {sureIncomeNote(calculation)}.</p>
+          {estimate && <p>{estimate}</p>}
+          <p>Reste à dépenser <strong className="amount-number">{euros(calculation.remainingCents)}</strong></p>
+        </header>
+        <AddIncomeButton onClick={add} />
+        <BudgetNotices budget={budget} />
+      </div>
       <div className="income-groups">
         {GROUPS.map(({ certainty, name, note, total }) => {
           const incomes = budget.incomes.filter((income) => income.certainty === certainty)

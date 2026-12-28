@@ -16,12 +16,13 @@ export function MonthRythme({ budget, add, open }: { budget: BudgetDisplay; add:
   const parts = ledgerParts(budget)
   return (
     <div className="month-rythme">
-      <MonthChart budget={budget} />
-      <div className="month-under">
+      <div className="month-pace">
+        <MonthChart budget={budget} addIncome={<AddIncomeButton onClick={add} />} />
         <div className="month-under-actions">
-          <AddIncomeButton onClick={add} />
           <BudgetNotices budget={budget} showMatches />
         </div>
+      </div>
+      <div className="month-under">
         <MonthUpcoming budget={budget} open={open} />
         <section className="budget-block">
           <h2>D’où vient ce montant</h2>

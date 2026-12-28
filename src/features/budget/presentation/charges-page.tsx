@@ -33,13 +33,13 @@ export function ChargesPage({ budget, refresh, unavailable = false }: {
   return (
     <main className="budget-screen budget-page charges-page" ref={screen} tabIndex={-1}>
       {!editing && readNotice}
-      <header className="charges-heading">
-        <h1>Charges</h1>
-        <p>{euros(reserved)} réservés ce mois-ci avant tes dépenses.</p>
-        {calculation.otherCurrencyCount > 0 && <p>{operationCountLabel(calculation.otherCurrencyCount)} en devise étrangère hors calcul.</p>}
-      </header>
       <div className="charges-columns">
         <div className="charges-stack">
+          <header className="charges-heading">
+            <h1>Charges</h1>
+            <p>{euros(reserved)} réservés ce mois-ci avant tes dépenses.</p>
+            {calculation.otherCurrencyCount > 0 && <p>{operationCountLabel(calculation.otherCurrencyCount)} en devise étrangère hors calcul.</p>}
+          </header>
           <ContributionSettings budget={budget} model={model} />
           <PlannedSavings calculation={calculation} version={budget.version} model={model} />
         </div>

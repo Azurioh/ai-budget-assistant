@@ -16,7 +16,7 @@ Agreed with the owner:
 - probable and uncertain income is shown apart and never counted; sure income not yet received counts, and its unreceived part is shown;
 - default activity "prestations libérales (BNC)" with versement libératoire: 27.8 % + 0.2 % training = 28 %;
 - transfers between the owner's accounts are detected, not counted, and correctable; a transfer to savings is not an expense;
-- only the Vert theme, light and dark, following the device; the liquid-glass library, installed unchanged.
+- only the Vert theme, light by default, with an explicit dark option remembered on the device and applied on the server; the liquid-glass library, installed unchanged.
 
 All confirmed by the owner. The last column says what each decision touches.
 
@@ -260,7 +260,7 @@ git log -p --format= origin/main..HEAD | grep -cFi -f .pipeline-reports/private-
    - `SHA256SUMS` was made from the upstream commit named above, and the row's report shows the comparison with it. Every dependency has an exact version. `pnpm audit --prod` shows no high or critical finding; otherwise stop and ask.
    - `THIRD_PARTY_NOTICES.md` keeps the copyright and licence text of liquid-glass and of the MIT work its copied files say they port (`unzoid/liquid-glass`, GlimmScope from glimm), and names the licences of ui-sdk, Hugeicons and Figtree.
    - `pnpm typecheck` runs both configurations, and an unchecked array access added temporarily to the calculation code makes it fail.
-   - Colours are those of `look-vert` in the mock-up, light and dark from `prefers-color-scheme` only. Text contrast is at least 4.5:1 in both.
+   - Colours are those of `look-vert` in the mock-up, light by default, with dark available from the saved appearance choice. Text contrast is at least 4.5:1 in both.
    - The page is in French, `lang="fr"`, including bank errors, the bank callback error page, dates and amounts (`1 234,56 €`).
    - Connecting, syncing, automatic refresh, account kind correction, observations, filter and paging work as before, with account and page still in the URL. After the bank's approval the callback answers 303 to `/comptes`. Its registered address does not change.
    - The hostile label test still passes. Nothing is requested from another host.

@@ -27,32 +27,34 @@ export function MonthReleve({ budget, add, open }: { budget: BudgetDisplay; add:
         <AddIncomeButton onClick={add} />
         <BudgetNotices budget={budget} showMatches />
       </header>
-      <section className="month-ledger" aria-label="Détail du calcul">
-        <h2>Le calcul</h2>
-        <details>
-          <summary className="sure-income-summary">
-            <span className="amount-who"><b>Revenus sûrs</b><small>{sureIncomeNote(calculation)}{estimate && <><br />{estimate}</>}</small></span>
-            <span className="amount-number">{euros(calculation.sureCents)}</span>
-            <HugeiconsIcon icon={ArrowDown01Icon} aria-hidden />
-          </summary>
-          <ul className="amount-list">{budget.incomes.filter(({ certainty }) => certainty === 'sure').map((income) =>
-            <AmountRow key={income.id} name={income.source} note={incomeDate(income)} value={euros(income.amountCents)}
-              onClick={(event) => { open({ event, income }) }} />)}</ul>
-        </details>
-        {parts.map((part) => (
-          <details key={part.id}>
-            <summary>
-              <span className="amount-who"><b>{part.name}</b><small>{part.note}</small></span>
-              <span className="amount-number">{euros(-part.cents)}<small>{euros(part.running)}</small></span>
+      <div className="month-detail">
+        <section className="month-ledger" aria-label="Détail du calcul">
+          <h2>Le calcul</h2>
+          <details>
+            <summary className="sure-income-summary">
+              <span className="amount-who"><b>Revenus sûrs</b><small>{sureIncomeNote(calculation)}{estimate && <><br />{estimate}</>}</small></span>
+              <span className="amount-number">{euros(calculation.sureCents)}</span>
               <HugeiconsIcon icon={ArrowDown01Icon} aria-hidden />
             </summary>
-            <ul className="amount-list">{part.lines.map((line) =>
-              <AmountRow key={line.id} name={line.name} note={line.note} value={euros(line.cents)} />)}</ul>
+            <ul className="amount-list">{budget.incomes.filter(({ certainty }) => certainty === 'sure').map((income) =>
+              <AmountRow key={income.id} name={income.source} note={incomeDate(income)} value={euros(income.amountCents)}
+                onClick={(event) => { open({ event, income }) }} />)}</ul>
           </details>
-        ))}
-        <p className="month-total"><span>Reste à dépenser</span><span className="amount-number">{euros(calculation.remainingCents)}</span></p>
-      </section>
-      <div className="month-aside"><MonthMaybe budget={budget} open={open} /><MonthUpcoming budget={budget} open={open} /></div>
+          {parts.map((part) => (
+            <details key={part.id}>
+              <summary>
+                <span className="amount-who"><b>{part.name}</b><small>{part.note}</small></span>
+                <span className="amount-number">{euros(-part.cents)}<small>{euros(part.running)}</small></span>
+                <HugeiconsIcon icon={ArrowDown01Icon} aria-hidden />
+              </summary>
+              <ul className="amount-list">{part.lines.map((line) =>
+                <AmountRow key={line.id} name={line.name} note={line.note} value={euros(line.cents)} />)}</ul>
+            </details>
+          ))}
+          <p className="month-total"><span>Reste à dépenser</span><span className="amount-number">{euros(calculation.remainingCents)}</span></p>
+        </section>
+        <div className="month-aside"><MonthMaybe budget={budget} open={open} /><MonthUpcoming budget={budget} open={open} /></div>
+      </div>
     </div>
   )
 }

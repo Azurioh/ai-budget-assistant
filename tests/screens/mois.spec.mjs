@@ -16,11 +16,11 @@ test('renders the ledger and curve and restores the cookie view on SSR and back 
   const response = await page.request.get(page.url())
   expect(response.ok()).toBe(true)
   expect(await response.text()).toContain('class="month-rythme"')
-  await page.getByRole('tab', { name: 'Revenus' }).click()
+  await sectionControl(page, 'Revenus').click()
   await expect(page).toHaveURL(/\/revenus$/)
   await expect(page.getByRole('heading', { name: 'Revenus', exact: true })).toBeVisible()
   await page.goBack()
-  await expect(page.getByRole('tab', { name: 'Mois' })).toHaveAttribute('aria-selected', 'true')
+  await expectCurrentSection(page, 'Mois')
   await expect(curve).toBeVisible()
 })
 
@@ -28,9 +28,9 @@ test('all visible links and navigation tabs have at least 44 px of height on all
   await seedMonth(app.pool)
   await page.goto('/')
   for (const section of ['Mois', 'Revenus', 'Charges', 'Comptes']) {
-    const tab = page.getByRole('tab', { name: section })
+    const tab = sectionControl(page, section)
     await tab.click()
-    await expect(tab).toHaveAttribute('aria-selected', 'true')
+    await expectCurrentSection(page, section)
     if (section === 'Mois') {
       await expect(page.getByRole('link', { name: 'Revenus à confirmer (1)' })).toBeVisible()
       await expectTapTargets(page, 'Mois · Relevé')
@@ -80,6 +80,74 @@ test('persists a view selected during a failed budget read across retry and relo
   await page.reload()
   await expect(curve).toBeVisible()
 })
+
+test('draws actual spending and a zero line without a regular pace', async ({ page, app }) => {
+  await seedMonth(app.pool)
+  await app.pool.query('DELETE FROM incomes')
+  await page.goto('/')
+  await expect(page.getByText(/aucun revenu sûr saisi/i)).toBeVisible()
+  await page.getByRole('radio', { name: 'Rythme' }).click()
+  const curve = page.getByRole('slider', { name: 'Jour du mois, rythme des dépenses' })
+  await expect(curve).toHaveAttribute('aria-valuetext', /il reste [-−]/)
+  await expect(curve.locator('.chart-today-line')).toHaveCount(1)
+  await expect(curve.locator('.chart-zero-line')).toHaveCount(1)
+  await expect(curve.locator('path[stroke="var(--chart-line)"]')).toHaveAttribute('d', /M0 [0-9.]+.*V300/)
+  await expect(curve.locator('path[stroke="var(--chart-pace)"]')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Ajouter un revenu' })).toBeVisible()
+})
+
+test('switches navigation at 1024 px and keeps four keyboard-accessible items without horizontal overflow', async ({ page, app }) => {
+  await seedMonth(app.pool)
+  await page.goto('/')
+  for (const width of [360, 390, 768, 1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    const desktop = width >= 1024
+    const navigation = page.getByRole(desktop ? 'navigation' : 'tablist', { name: 'Rubriques' })
+    await expect(navigation.getByRole(desktop ? 'link' : 'tab')).toHaveText(['Mois', 'Revenus', 'Charges', 'Comptes'])
+    await expect(page.getByRole(desktop ? 'tablist' : 'navigation', { name: 'Rubriques' })).toHaveCount(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  }
+  await sectionControl(page, 'Charges').press('Enter')
+  await expect(page).toHaveURL(/\/charges$/)
+  await expectCurrentSection(page, 'Charges')
+  await page.setViewportSize({ width: 390, height: 800 })
+  await sectionControl(page, 'Comptes').press('Enter')
+  await expect(page).toHaveURL(/\/comptes$/)
+  await expectCurrentSection(page, 'Comptes')
+})
+
+test('defaults to light on a dark device and remembers the chosen theme on the server', async ({ page, app }) => {
+  await seedMonth(app.pool)
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/')
+  const html = page.locator('html')
+  const theme = page.getByRole('group', { name: 'Apparence' })
+  await expect(html).toHaveAttribute('data-theme', 'light')
+  await expect(html).toHaveCSS('color-scheme', 'light')
+  await theme.getByRole('button', { name: 'Sombre' }).click()
+  await expect(html).toHaveAttribute('data-theme', 'dark')
+  await expect(html).toHaveCSS('color-scheme', 'dark')
+  const response = await page.request.get(page.url())
+  expect(await response.text()).toMatch(/<html[^>]+data-theme="dark"/)
+  await page.reload()
+  await expect(theme.getByRole('button', { name: 'Sombre' })).toHaveAttribute('aria-pressed', 'true')
+  await sectionControl(page, 'Charges').click()
+  await expect(page).toHaveURL(/\/charges$/)
+  await expect(html).toHaveAttribute('data-theme', 'dark')
+  await theme.getByRole('button', { name: 'Clair' }).click()
+  await expect(html).toHaveAttribute('data-theme', 'light')
+})
+
+function sectionControl(page, name) {
+  return page.viewportSize().width >= 1024
+    ? page.getByRole('navigation', { name: 'Rubriques' }).getByRole('link', { name })
+    : page.getByRole('tab', { name })
+}
+
+async function expectCurrentSection(page, name) {
+  const desktop = page.viewportSize().width >= 1024
+  await expect(sectionControl(page, name)).toHaveAttribute(desktop ? 'aria-current' : 'aria-selected', desktop ? 'page' : 'true')
+}
 
 async function expectTapTargets(page, section) {
   const undersized = await page.locator('a[href]:visible, .section-tab-bar [role="tab"]:visible')

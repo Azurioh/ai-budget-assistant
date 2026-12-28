@@ -125,7 +125,7 @@ describe('owner access on the production server', () => {
     expect(response.headers.get('Cache-Control')).toBe('no-store')
     expect(response.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'none'; img-src 'self' data: blob:")
     const html = await response.text()
-    expect(html).toContain('<html lang="fr">')
+    expect(html).toContain('<html lang="fr" data-theme="light">')
     expect(html).toContain(PAGE_HEADING)
     expect(html).toContain(READ_FAILURE)
     expect(html).not.toMatch(/ECONNREFUSED|unreachable_test|postgresql:\/\//)
