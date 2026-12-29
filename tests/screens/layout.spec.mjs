@@ -3,6 +3,8 @@ import { seedMonth, test } from './fixtures.mjs'
 
 const SECTIONS = ['Mois', 'Revenus', 'Charges', 'Comptes']
 const LAPTOP_WIDTHS = [1024, 1280, 1440, 1728, 1920]
+const SHORT_PAGE_HEIGHT = 3400
+const LONG_PAGE_STYLE = '.app-content::after { display: block; content: ""; height: 100vh; }'
 
 test.use({ launchOptions: { args: ['--disable-webgl', '--disable-features=OverlayScrollbar,OverlayScrollbars'], ignoreDefaultArgs: ['--hide-scrollbars'] } })
 
@@ -14,15 +16,16 @@ test('keeps tabs aligned on laptops with short and long pages', async ({ page, a
   const extra = await page.addStyleTag({ content: '/* Scroll fixture */' })
   const nav = page.getByRole('navigation', { name: 'Rubriques' })
   for (const width of LAPTOP_WIDTHS) {
-    await page.setViewportSize({ width, height: 2400 })
+    await page.setViewportSize({ width, height: SHORT_PAGE_HEIGHT })
     const expected = await alignment(page)
     for (const section of SECTIONS) {
       await nav.getByRole('link', { name: section }).click()
       await expect(nav.getByRole('link', { name: section })).toHaveAttribute('aria-current', 'page')
       await extra.evaluate((element) => { element.textContent = '' })
-      expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true)
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight),
+        { message: `${section} at ${width} px (${scrollbar}) must fit without scrolling` }).toBe(0)
       expect(await alignment(page), `${section} at ${width} px, short`).toEqual(expected)
-      await extra.evaluate((element) => { element.textContent = '.app-content::after { display: block; content: ""; height: 2500px; }' })
+      await extra.evaluate((element, css) => { element.textContent = css }, LONG_PAGE_STYLE)
       expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(true)
       expect(await page.evaluate(() => innerWidth - document.documentElement.clientWidth)).toBe(scrollbar === 'classic' ? 15 : 0)
       expect(await alignment(page), `${section} at ${width} px, long`).toEqual(expected)
@@ -37,7 +40,7 @@ test('keeps tabs aligned on laptops with short and long pages', async ({ page, a
     await expect(page.locator('.bank-history')).not.toHaveAttribute('open')
     expect(await alignment(page)).toEqual(expected)
     await nav.getByRole('link', { name: 'Revenus' }).click()
-    await extra.evaluate((element) => { element.textContent = '.app-content::after { display: block; content: ""; height: 2500px; }' })
+    await extra.evaluate((element, css) => { element.textContent = css }, LONG_PAGE_STYLE)
     await page.getByRole('button', { name: 'Ajouter un revenu' }).click()
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible()
