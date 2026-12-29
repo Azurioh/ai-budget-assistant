@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { seedOperations, test } from './fixtures.mjs'
+import { seedOperations, setMonotonicTime, test } from './fixtures.mjs'
 import { FIXTURE_INSTANT } from './fixture-instant.mjs'
 
 const operations = (page) => page.getByRole('region', { name: /^Opérations/ })
@@ -208,9 +208,57 @@ for (const timing of ['immediate', 'delayed', 'failed']) {
   })
 }
 
-async function setMonotonicTime({ page, milliseconds }) {
-  await page.evaluate((time) => { Object.defineProperty(performance, 'now', { configurable: true, value: () => time }) }, milliseconds)
-}
+test('blocks a repeated pointer answer after a stale refusal refreshes to another transfer', async ({ page, app }) => {
+  const { proTransfer, persoTransfer } = await seedOperations(app.pool)
+  await page.goto('/comptes')
+  await page.waitForLoadState('networkidle')
+  const questions = page.getByRole('region', { name: 'À classer' })
+  const answer = questions.getByRole('button', { name: 'Une dépense', exact: true })
+  const account = await questions.locator('#account-questions-account').innerText()
+  const firstIsPro = account.includes('Compte pro')
+  const firstId = firstIsPro ? proTransfer : persoTransfer
+  const secondId = firstIsPro ? persoTransfer : proTransfer
+
+  const otherTab = await page.context().newPage()
+  try {
+    await otherTab.clock.setFixedTime(FIXTURE_INSTANT)
+    await otherTab.goto('/comptes')
+    await otherTab.waitForLoadState('networkidle')
+    const otherQuestions = otherTab.getByRole('region', { name: 'À classer' })
+    await expect(otherQuestions.locator('#account-questions-account')).toHaveText(account)
+    await otherQuestions.getByRole('button', { name: 'Entre mes comptes', exact: true }).click()
+    await expect(otherQuestions.getByText('2 sur 2')).toBeVisible()
+  } finally {
+    await otherTab.close()
+  }
+
+  let writes = 0
+  await page.route(SERVER_FUNCTIONS, async (route) => {
+    if (route.request().method() === 'POST') {
+      writes++
+    }
+    await route.continue()
+  })
+  await setMonotonicTime({ page, milliseconds: 1000 })
+  const position = { x: 45, y: 22 }
+  await answer.click({ position })
+  await expect(questions.getByText('2 sur 2')).toBeVisible()
+  await expect(questions.getByRole('heading')).toBeFocused()
+  await setMonotonicTime({ page, milliseconds: 1150 })
+  await answer.click({ position })
+  await page.waitForLoadState('networkidle')
+  expect(writes).toBe(1)
+  await expect(questions.getByText('2 sur 2')).toBeVisible()
+  await setMonotonicTime({ page, milliseconds: 1500 })
+  await answer.click({ position })
+  await expect(questions.getByRole('heading', { name: 'Tout est classé' })).toBeFocused()
+  const { rows } = await app.pool.query('SELECT transaction_id, treatment FROM operation_corrections')
+  expect(rows).toEqual(expect.arrayContaining([
+    { transaction_id: firstId, treatment: 'own-account' },
+    { transaction_id: secondId, treatment: 'spending' },
+  ]))
+  expect(writes).toBe(2)
+})
 
 test('reveals full bank labels as text and edits through the existing dialog', async ({ page, app }) => {
   await seedOperations(app.pool)

@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { seedMonth, test } from './fixtures.mjs'
+import { seedMonth, setMonotonicTime, test } from './fixtures.mjs'
 
 test('identifies each transfer account and answers using a new savings account or a real expense', async ({ page, app }) => {
   await seedMonth(app.pool)
@@ -12,12 +12,14 @@ test('identifies each transfer account and answers using a new savings account o
   await dialog.getByRole('button', { name: 'Nouveau compte épargne' }).click()
   await dialog.getByLabel('Nom du compte épargne').fill('Épargne inventée')
   await dialog.getByLabel('Solde en euros').fill('120,25')
+  await setMonotonicTime({ page, milliseconds: 1000 })
   await dialog.getByRole('button', { name: 'Enregistrer le solde' }).click()
   await expect(dialog).toBeHidden()
   await expect(page.getByRole('button', { name: /Épargne inventée.*120,25/ })).toBeVisible()
   await expect(questions).toContainText('2 sur 2')
   await expect(questions.getByRole('heading', { name: 'À classer' })).toBeFocused()
   await expect(questions).toContainText(firstIsPro ? 'Compte perso' : 'Compte pro')
+  await setMonotonicTime({ page, milliseconds: 1500 })
   await questions.getByRole('button', { name: 'Une dépense', exact: true }).click()
   await expect(questions.getByRole('heading', { name: 'Tout est classé' })).toBeVisible()
 })

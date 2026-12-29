@@ -108,6 +108,11 @@ export const test = base.extend({
   baseURL: async ({ app }, use) => { await use(app.address) },
 })
 
+/** Set the browser's monotonic clock for pointer-delay checks. */
+export async function setMonotonicTime({ page, milliseconds }) {
+  await page.evaluate((time) => { Object.defineProperty(performance, 'now', { configurable: true, value: () => time }) }, milliseconds)
+}
+
 function dates(instant) {
   const today = MONTH_DAY_FORMAT.format(instant)
   const month = today.slice(0, 7) + '-01'

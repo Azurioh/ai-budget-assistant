@@ -42,9 +42,9 @@ export function AccountClassifyCard({ budget, model }: { budget: BudgetDisplay; 
     setSeen(new Set([...seen, ...unseen.map(({ transactionId }) => transactionId)]))
   }
   const question = budget.questions[0]
-  const questionId = question?.transactionId
-  const previousQuestion = useRef(questionId)
   const operation = question && budget.operations.find(({ id }) => id === question.transactionId)
+  const questionId = operation?.id
+  const previousQuestion = useRef(questionId)
   const total = seen.size + unseen.length
   const completed = total - budget.questions.length
   const suggestion = question?.suggestion
@@ -54,17 +54,14 @@ export function AccountClassifyCard({ budget, model }: { budget: BudgetDisplay; 
   const disabled = model.unavailable || model.pending || model.syncing !== null
 
   useLayoutEffect(() => {
-    if (!disabled && previousQuestion.current !== questionId) {
+    if (previousQuestion.current !== questionId) {
       previousQuestion.current = questionId
       pointerReadyAt.current = realDateProvider.monotonicMs() + REPEAT_POINTER_MS
     }
-  }, [disabled, questionId])
+  }, [questionId])
 
   useLayoutEffect(() => {
     if (focus && !model.pending) {
-      if (focus !== 'heading') {
-        pointerReadyAt.current = 0
-      }
       const target = focus !== 'heading' && focus.isConnected && !focus.disabled ? focus : heading.current
       target?.focus({ preventScroll: true })
       setFocus(null)
