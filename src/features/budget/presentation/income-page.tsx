@@ -1,3 +1,4 @@
+import { useLaptopLayout } from '@/shared/ui/use-laptop-layout'
 import { PageAmount } from '@/shared/ui/page-amount'
 import type { MouseEventHandler } from 'react'
 import { GlassButton } from '@/components/liquid-glass/glass-button'
@@ -23,6 +24,7 @@ export function IncomePage({ budget, add, open, report, pending }: {
   report: (id: string) => void
   pending: boolean
 }) {
+  const laptop = useLaptopLayout()
   const { calculation } = budget
   const estimate = estimatedContributionNote(budget)
   const suggested = new Set(budget.links.filter(({ kind }) => kind === 'income').map(({ recordId }) => recordId))
@@ -37,7 +39,7 @@ export function IncomePage({ budget, add, open, report, pending }: {
   const [sure, probable, uncertain] = GROUPS.map(({ certainty, name, note, total }) => {
     const incomes = budget.incomes.filter((income) => income.certainty === certainty)
     return (
-      <section className={certainty === 'sure' && incomes.length > 0 ? 'panel budget-block income-group' : 'budget-block income-group'} key={certainty}>
+      <section className={certainty === 'sure' ? 'panel panel-main budget-block income-group' : 'panel budget-block income-group'} key={certainty}>
         <h2>{name}<span className="amount-number">{euros(calculation[total])}</span></h2>
         {incomes.length > 0 && <p className="budget-subtle section-note">{note}</p>}
         {incomes.length > 0
@@ -50,10 +52,10 @@ export function IncomePage({ budget, add, open, report, pending }: {
       </section>
     )
   })
-  const previous = budget.previousUnreceived.length > 0 && (
-    <section key="previous" className="budget-block">
+  const previous = (
+    <section key="previous" className="panel budget-block">
       <h2>Pas encore reçus le mois dernier</h2>
-      <ul className="amount-list">
+      {budget.previousUnreceived.length === 0 ? <p className="budget-subtle">Aucun revenu en attente du mois dernier.</p> : <ul className="amount-list">
         {budget.previousUnreceived.map((income) => (
           <li className="income-report" key={income.id}>
             <span className="amount-who"><b>{income.source}</b><small>Attendu le {dayLabel(income.expectedOn)}</small></span>
@@ -62,15 +64,15 @@ export function IncomePage({ budget, add, open, report, pending }: {
               aria-label={`Reporter ${income.source}`} onClick={() => { report(income.id) }}>Reporter</GlassButton>
           </li>
         ))}
-      </ul>
+      </ul>}
     </section>
   )
   return (
     <div className="budget-page income-page">
       {overview}
       <div className="budget-columns">
-        {sure}
-        <div className="budget-column">{probable}{uncertain}{previous}</div>
+        <div className="budget-column">{sure}{laptop && previous}</div>
+        <div className="budget-column">{probable}{uncertain}{!laptop && previous}</div>
       </div>
     </div>
   )

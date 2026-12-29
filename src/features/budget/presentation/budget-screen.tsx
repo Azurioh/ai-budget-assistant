@@ -109,7 +109,7 @@ export function BudgetScreen(props: BudgetScreenProps) {
           {!laptop && tasks}
           {view === 'releve'
             ? <MonthReleve budget={budget} tasks={laptop ? tasks : null} open={open} />
-            : <MonthRythme budget={budget} tasks={laptop ? tasks : null} open={open} />}
+            : <MonthRythme laptop={laptop === true} budget={budget} tasks={laptop ? tasks : null} open={open} />}
         </div>}
       {editing && <IncomeDialog
         key={editing === 'new' ? editing : editing.id}

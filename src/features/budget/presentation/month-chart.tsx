@@ -18,7 +18,7 @@ export function MonthChart({ budget }: { budget: BudgetDisplay }) {
   const hasEntries = budget.operations.length > 0 || budget.incomes.length > 0 || budget.charges.length > 0
   if (!hasEntries) {
     return (
-      <section className="month-chart month-chart-empty">
+      <section className="panel panel-main month-chart">
         <h2>Le rythme du mois</h2>
         <p>Ton mois est vide. Ajoute un revenu pour commencer.</p>
       </section>
@@ -73,7 +73,7 @@ export function MonthChart({ budget }: { budget: BudgetDisplay }) {
   }
 
   return (
-    <section className="panel month-chart">
+    <section className="panel panel-main month-chart">
       <h2>Le rythme du mois</h2>
       <p className="budget-subtle">{lead === null ? 'Ajoute un revenu sûr pour définir un rythme régulier.'
         : `${lead} par rapport à un mois dépensé à rythme régulier.`}</p>
@@ -99,8 +99,8 @@ export function MonthChart({ budget }: { budget: BudgetDisplay }) {
         <span aria-hidden className="chart-tick">1er</span>
         <span aria-hidden className="chart-tick chart-today" style={{ left: `clamp(89px, ${today / lastDay * 100}%, 100% - 89px)` }}>Aujourd’hui</span>
         <span aria-hidden className="chart-tick chart-end">{lastDay}</span>
-        {ideal !== null && <span aria-hidden className="chart-pace">Rythme régulier</span>}
       </div>
+      {ideal !== null && <p className="chart-pace" aria-hidden>Rythme régulier</p>}
       <p className="sr-only">Budget au départ {euros(calculation.startCents)}. Aujourd’hui {euros(calculation.remainingCents)}.
         {ideal !== null && <> Rythme régulier aujourd’hui {euros(ideal)}. {lead}.</>}</p>
     </section>

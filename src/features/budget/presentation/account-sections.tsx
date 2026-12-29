@@ -14,7 +14,7 @@ export function SavingsAccounts({ budget, model }: SectionProps) {
   const { savings } = budget
   const total = savings.reduce((sum, account) => sum + account.balanceCents, 0)
   return (
-    <section className="budget-block accounts-savings" aria-labelledby="accounts-savings">
+    <section className="panel budget-block accounts-savings" aria-labelledby="accounts-savings">
       <h2 id="accounts-savings">Épargne <span className="amount-number">{euros(total)}</span></h2>
       <p className="budget-subtle">Soldes saisis à la main, hors du reste à dépenser.</p>
       {savings.length > 0 && <ul className="amount-list">{savings.map((account) =>
@@ -34,7 +34,7 @@ export function MonthlyAccountOperations({ budget, model }: SectionProps) {
   const questions = new Map(budget.questions.map((question) => [question.transactionId, question]))
   const matches = new Set(budget.links.map(({ transactionId }) => transactionId))
   return (
-    <section className="budget-block accounts-month" aria-labelledby="accounts-month">
+    <section className="panel budget-block accounts-month" aria-labelledby="accounts-month">
       <h2 id="accounts-month">Opérations · {monthLabel(budget.settings.month)}</h2>
       {budget.questionCount > 0 && (
         <section id="virements-a-classer" className="account-questions" aria-labelledby="account-questions-title" tabIndex={-1}>
@@ -66,7 +66,7 @@ export function MonthlyAccountOperations({ budget, model }: SectionProps) {
           </ul>
         </section>
       )}
-      {operations.length === 0 && <p>Aucune opération ce mois-ci. Synchronise tes comptes pour afficher leurs opérations.</p>}
+      {operations.length === 0 && <p className="budget-subtle">Aucune opération ce mois-ci. Synchronise tes comptes pour afficher leurs opérations.</p>}
       <ul className="amount-list">
         {operations.filter(({ id }) => !questions.has(id)).map((operation) => {
           const canEdit = operation.status === 'booked' && !operation.linked && operation.currency === 'EUR'

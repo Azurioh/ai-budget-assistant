@@ -18,7 +18,7 @@ export function MonthUpcoming({ budget, open }: { budget: BudgetDisplay; open: O
       .map((income) => ({ id: income.id, date: income.expectedOn, name: income.source, amount: `+ ${euros(income.amountCents)}`, income })),
   ].toSorted((a, b) => a.date.localeCompare(b.date))
   return (
-    <section className="budget-block">
+    <section className="panel budget-block">
       <h2>D’ici la fin du mois</h2>
       {upcoming.length === 0
         ? <p className="budget-subtle">Rien de prévu d’ici la fin du mois.</p>
@@ -36,7 +36,7 @@ export function MonthMaybe({ budget, open }: { budget: BudgetDisplay; open: Open
   const emptyNote = budget.incomes.length === 0 ? 'Aucun revenu n’a encore été saisi.' : 'Tous tes revenus du mois sont sûrs.'
   const maybe = budget.incomes.filter(({ certainty }) => certainty !== 'sure')
   return (
-    <section className="budget-block">
+    <section className="panel budget-block">
       <h2>Pas encore compté</h2>
       {maybe.length > 0
         ? <ul className="amount-list">{maybe.map((income) =>
@@ -56,4 +56,22 @@ export function estimatedContributionNote(budget: BudgetDisplay) {
   return missingProfessional
     ? `Cotisations estimées à ${euros(budget.calculation.contributions.estimatedCents)}, pas encore déduites.`
     : null
+}
+
+/** @param props Payments already covered by the contribution deduction.
+ * @returns A note outside the sum, with each payment's date and amount.
+ */
+export function ContributionPayments({ payments }: { payments: BudgetDisplay['calculation']['contributionPayments'] }) {
+  if (payments.length === 0) {
+    return null
+  }
+  return (
+    <div className="contribution-payments budget-subtle">
+      <p>Payé à l’URSSAF avec l’argent déjà mis de côté. Ces paiements ne changent pas le reste à dépenser.</p>
+      <ul className="amount-list">
+        {payments.map(({ id, effectiveOn, amountCents }) =>
+          <li key={id}>{dayLabel(effectiveOn)} · {euros(amountCents)}</li>)}
+      </ul>
+    </div>
+  )
 }

@@ -4,7 +4,7 @@ import { ArrowDown01Icon } from '@hugeicons/core-free-icons'
 import { AmountRow } from '@/shared/ui/amount-row'
 import { euros, incomeDate, sureIncomeNote, type BudgetDisplay } from '@/features/budget/presentation/budget-display'
 import { hasLedgerEntries, ledgerParts } from '@/features/budget/presentation/month-ledger'
-import { estimatedContributionNote, MonthMaybe, MonthUpcoming, type OpenIncome } from '@/features/budget/presentation/month-income-sections'
+import { estimatedContributionNote, MonthMaybe, MonthUpcoming, ContributionPayments, type OpenIncome } from '@/features/budget/presentation/month-income-sections'
 
 /** @param props Current snapshot and income dialog actions.
  * @returns The ledger view of the current month.
@@ -19,7 +19,7 @@ export function MonthReleve({ budget, tasks, open }: { budget: BudgetDisplay; ta
   const estimate = estimatedContributionNote(budget)
   const hasEntries = hasLedgerEntries(budget)
   const ledger = (
-    <section key="ledger" className={hasEntries ? 'panel month-ledger' : 'month-ledger'} aria-label="Détail du calcul">
+    <section key="ledger" className="panel panel-main month-ledger" aria-label="Détail du calcul">
       <h2>Le calcul</h2>
       {!hasEntries
         ? <p className="budget-subtle">Aucun montant n’entre encore dans le calcul.</p>
@@ -46,6 +46,7 @@ export function MonthReleve({ budget, tasks, open }: { budget: BudgetDisplay; ta
               </details>
             ))}
             <p className="month-total"><span>Reste à dépenser</span><span className="amount-number">{euros(calculation.remainingCents)}</span></p>
+            <ContributionPayments payments={calculation.contributionPayments} />
           </>}
     </section>
   )

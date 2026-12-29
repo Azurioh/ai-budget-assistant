@@ -83,7 +83,7 @@ export function ContributionSettings({ budget, model }: {
   }
 
   return (
-    <section className="budget-block">
+    <section className="panel budget-block">
       <h2>Cotisations<span className="amount-number">{euros(deductedCents)}</span></h2>
       <p className="budget-subtle">Taux total : {rateLabel(totalBasisPoints)}</p>
       {rateNeedsConfirmation && <p className="budget-subtle">Taux {rateYear}, à confirmer pour {applicableYear}</p>}

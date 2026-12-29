@@ -156,7 +156,7 @@ export function PlannedSavings({ calculation, version, model, layoutReady }: {
   }
 
   return (
-    <section className="budget-block">
+    <section className="panel budget-block">
       <h2>Épargne prévue<span className="amount-number">{euros(draft ?? plannedSavingsCents)}</span></h2>
       <div className="charges-panel">
         <fieldset className="charges-slider" disabled={blocked} onPointerDownCapture={beginPointer} onPointerUp={finishPointer}

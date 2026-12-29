@@ -89,12 +89,12 @@ test('aligns content under the shared header and groups each heading with its co
   await page.goto('/')
   const views = [
     { name: 'Relevé', left: 'Le calcul', right: ['À faire', 'D’ici la fin du mois', 'Pas encore compté'] },
-    { name: 'Rythme', left: 'Le rythme du mois', right: ['À faire', 'D’où vient ce montant', 'D’ici la fin du mois', 'Pas encore compté'] },
-    { name: 'Revenus', path: '/revenus', left: /^Sûrs/, right: [/^Probables/, /^Incertains/, 'Pas encore reçus le mois dernier'] },
+    { name: 'Rythme', left: 'Le rythme du mois', laptopLeft: ['D’ici la fin du mois', 'Pas encore compté'], right: ['À faire', 'D’où vient ce montant', 'D’ici la fin du mois', 'Pas encore compté'] },
+    { name: 'Revenus', path: '/revenus', left: /^Sûrs/, laptopLeft: ['Pas encore reçus le mois dernier'], right: [/^Probables/, /^Incertains/, 'Pas encore reçus le mois dernier'] },
     { name: 'Charges', path: '/charges', left: /^Charges fixes/, right: [/^Épargne prévue/, /^Cotisations/] },
-    { name: 'Comptes', path: '/comptes', left: 'Comptes courants', right: [/^Opérations/] },
+    { name: 'Comptes', path: '/comptes', left: 'Comptes courants', otherLeft: [/^Épargne /], right: [/^Opérations/] },
   ]
-  for (const { name, path, left, right } of views) {
+  for (const { name, path, left, laptopLeft = [], otherLeft = [], right } of views) {
     if (path) {
       await page.goto(path)
     } else {
@@ -104,20 +104,34 @@ test('aligns content under the shared header and groups each heading with its co
       await expect(page.getByRole('radio', { name })).toBeChecked()
     }
     const header = page.locator('main .page-amount')
-    const columns = page.locator('main .budget-columns')
+    const columns = page.locator('main .budget-columns:not(.bank-services)')
     const first = columns.locator(':scope > *').first()
     const second = columns.locator(':scope > *').last()
-    await expect(first.getByRole('heading', { name: left })).toBeVisible()
-    const following = laptop || path ? right : right.slice(1)
-    await expect(second.getByRole('heading', { level: 2 })).toHaveText(following)
+    const extraLeft = laptop ? laptopLeft : []
+    await expect(first.getByRole('heading', { level: 2 })).toHaveText([left, ...otherLeft, ...extraLeft])
+    const following = laptop || path ? right.slice(0, right.length - extraLeft.length) : right.slice(1)
+    if (path === '/charges') {
+      await expect(columns.getByRole('heading', { level: 2 })).toHaveText([left, ...following])
+    } else {
+      await expect(second.getByRole('heading', { level: 2 })).toHaveText(following)
+    }
+    await expect(page.locator('main h2:not(.panel > h2), main .panel .panel')).toHaveCount(0)
+    await expect(page.locator('main .panel-main')).toHaveCount(1)
 
     const layout = await columns.evaluate((element) => {
       const headerBounds = document.querySelector('main .page-amount').getBoundingClientRect()
-      const [leftBounds, rightBounds] = Array.from(element.children, (column) => column.getBoundingClientRect())
+      const [leftColumn, rightColumn] = element.children
+      const leftBounds = leftColumn.getBoundingClientRect()
+      const rightBounds = rightColumn.getBoundingClientRect()
       const sections = Array.from(element.querySelectorAll('section'))
-      const sectionGaps = Array.from(element.querySelectorAll('.budget-column')).flatMap((column) =>
+      const sectionGaps = Array.from(document.querySelectorAll('main .budget-column')).flatMap((column) =>
         Array.from(column.children).slice(1).map((section) =>
           section.getBoundingClientRect().top - section.previousElementSibling.getBoundingClientRect().bottom))
+      if (element.classList.contains('charges-columns')) {
+        const lastBounds = element.lastElementChild.getBoundingClientRect()
+        const previous = rightBounds.top === leftBounds.top ? leftBounds : rightBounds
+        sectionGaps.push(lastBounds.top - previous.bottom)
+      }
       const range = document.createRange()
       const textEdge = (container) => {
         const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT)
@@ -136,7 +150,11 @@ test('aligns content under the shared header and groups each heading with its co
         gap: leftBounds.top - headerBounds.bottom,
         left: [leftBounds.left, leftBounds.right, leftBounds.top, leftBounds.bottom],
         right: [rightBounds.left, rightBounds.right, rightBounds.top, rightBounds.bottom],
-        sectionGap: sectionGaps.length > 0 ? Math.min(...sectionGaps) : null,
+        sectionGaps,
+        cards: Array.from(document.querySelectorAll('main .panel:not(.page-status)'), (card) => {
+          const style = getComputedStyle(card)
+          return { width: card.getBoundingClientRect().width, padding: style.padding, background: style.backgroundColor }
+        }),
         headings: sections.flatMap((section) => {
           const heading = section.querySelector(':scope > h2')
           const content = heading?.nextElementSibling
@@ -150,9 +168,10 @@ test('aligns content under the shared header and groups each heading with its co
     if (laptop) {
       expect(layout.gap, name).toBeCloseTo(55, 0)
       expect(layout.left[2], name).toBeCloseTo(layout.right[2], 0)
+      expect(layout.right[0] - layout.left[1], name).toBeCloseTo(21, 0)
     } else {
       expect(layout.left.slice(0, 2), name).toEqual(layout.right.slice(0, 2))
-      expect(layout.right[2] - layout.left[3], name).toBeCloseTo(34, 0)
+      expect(layout.right[2] - layout.left[3], name).toBeCloseTo(21, 0)
       if (!path) {
         const action = await header.getByRole('button', { name: 'Ajouter un revenu' }).boundingBox()
         const amount = await header.locator('.page-amount-copy').boundingBox()
@@ -161,15 +180,20 @@ test('aligns content under the shared header and groups each heading with its co
         expect(action.y - amount.y - amount.height).toBeCloseTo(21, 0)
         expect(switcher.y - action.y - action.height).toBeCloseTo(21, 0)
         expect(tasks.y - switcher.y - switcher.height).toBeCloseTo(34, 0)
-        expect(layout.left[2] - tasks.y - tasks.height).toBeCloseTo(34, 0)
+        expect(layout.left[2] - tasks.y - tasks.height).toBeCloseTo(21, 0)
       }
     }
-    if (layout.sectionGap !== null) {
-      expect(layout.sectionGap, name).toBeGreaterThanOrEqual(34)
+    for (const gap of layout.sectionGaps) {
+      expect(gap, name).toBeCloseTo(21, 0)
+    }
+    for (const card of layout.cards) {
+      expect(card.padding, name).toBe('21px')
+      expect(card.background, name).toMatch(/^rgb\(/)
+      expect(card.width, name).toBeLessThanOrEqual(560)
     }
     for (const heading of layout.headings) {
       expect(heading.gap, heading.title).toBeGreaterThanOrEqual(0)
-      expect(heading.gap, heading.title).toBeLessThan(layout.sectionGap ?? 34)
+      expect(heading.gap, heading.title).toBeLessThan(21)
     }
   }
 })
@@ -189,4 +213,22 @@ test('lines up the savings track with the exact field and keeps Rythme rows unif
   expect(sizes.length).toBeGreaterThan(1)
   expect(Math.min(...sizes)).toBeGreaterThanOrEqual(44)
   expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1)
+})
+
+test('shows URSSAF as information after the sum in both month views', async ({ page, app }) => {
+  const { today, pro } = await seedMonth(app.pool)
+  await app.pool.query(`
+    INSERT INTO transactions (account_id, source, status, dedup_key, amount_cents, currency, direction, effective_date, label, first_seen_at)
+    VALUES ($1,'bank','booked','fixture-urssaf',12345,'EUR','debit',$2,'PAIEMENT URSSAF',now())`, [pro, today])
+  await page.goto('/')
+  const ledger = page.getByRole('region', { name: 'Détail du calcul' })
+  const info = 'Ces paiements ne changent pas le reste à dépenser.'
+  await expect(ledger.locator('.month-total + .contribution-payments')).toContainText(info)
+  const total = await ledger.locator('.month-total .amount-number').innerText()
+  await page.getByRole('radio', { name: 'Rythme' }).click()
+  const breakdown = page.locator('.month-breakdown')
+  await expect(breakdown.locator('.month-total .amount-number')).toHaveText(total)
+  await expect(breakdown.locator('.month-total + .contribution-payments')).toContainText(info)
+  await expect(page.locator('.chart-plot .chart-pace')).toHaveCount(0)
+  await expect(page.locator('.chart-plot + .chart-pace')).toBeVisible()
 })

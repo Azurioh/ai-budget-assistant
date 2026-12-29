@@ -25,7 +25,7 @@ export function BankTransactions(props: {
     }
   }, [query.account, query.page])
   return (
-    <section className="section" aria-labelledby="transactions-title">
+    <section className="section panel" aria-labelledby="transactions-title">
       <h2 id="transactions-title">Historique des opérations</h2>
       <details className="bank-history" open={open} onToggle={(event) => { setOpen(event.currentTarget.open) }}>
         <summary>Voir tout l’historique</summary>

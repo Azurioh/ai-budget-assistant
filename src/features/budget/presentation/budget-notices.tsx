@@ -31,7 +31,7 @@ export function BudgetTasks({ budget }: { budget: BudgetDisplay }) {
   const incomeMatches = links.filter(({ kind }) => kind === 'income').length
   const chargeMatches = links.length - incomeMatches
   return (
-    <section className="budget-tasks" aria-label="À faire">
+    <section className="panel budget-tasks" aria-label="À faire">
       <h2>À faire</h2>
       <ul className="amount-list">
         {questionCount > 0 && <li>

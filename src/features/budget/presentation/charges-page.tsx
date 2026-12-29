@@ -44,7 +44,7 @@ export function ChargesPage({ budget, refresh, unavailable = false }: {
     </PageAmount>
   )
   const fixed = (
-    <section key="fixed" className={budget.charges.length > 0 ? 'panel budget-block charges-fixed' : 'budget-block charges-fixed'}>
+    <section key="fixed" className="panel panel-main budget-block charges-fixed">
       <h2>Charges fixes<span className="amount-number">{euros(calculation.chargesCents)}</span></h2>
       {budget.charges.length > 0
         ? <ul className="amount-list">{budget.charges.map((charge) =>
@@ -60,9 +60,8 @@ export function ChargesPage({ budget, refresh, unavailable = false }: {
     <main className="budget-screen budget-page charges-page" ref={screen} tabIndex={-1}>
       {!editing && readNotice}
       {heading}
-      <div className="budget-columns">
-        {fixed}
-        <div className="budget-column">{savings}{contributions}</div>
+      <div className="budget-columns charges-columns">
+        {fixed}{savings}{contributions}
       </div>
       {(notice || (!editing && error) || (!editing && pending)) && <div className="budget-feedback">
         {notice && <div className="budget-feedback-row">

@@ -38,12 +38,12 @@ export function BankDashboardPage(props: PageProps) {
       <PageAmount title="Comptes" amount={props.amount} actions={props.primaryBalance}>
         {props.amountNote && <p>{props.amountNote}</p>}
       </PageAmount>
-      <div className="page-status" role="status">
+      <div className="panel page-status" role="status">
         {props.isSyncing && <p>Synchronisation en cours. La page s’actualise toutes les 3 secondes.</p>}
         {props.authorizationNotice && <p>{props.authorizationNotice}</p>}
         {notice && !notice.accountId && <p>{notice.text}</p>}
       </div>
-      {dashboard && props.bankReadFailed && <div className="page-status">
+      {dashboard && props.bankReadFailed && <div className="panel page-status">
         <p role="alert">Impossible d’actualiser les données bancaires. Les données affichées peuvent être périmées.</p>
         <BankActionButton type="button" disabled={action !== null} onClick={props.retryRead}>
           {action?.type === 'refresh' ? 'Nouvelle tentative…' : 'Réessayer les données bancaires'}
@@ -52,23 +52,23 @@ export function BankDashboardPage(props: PageProps) {
       {dashboard ? <>
         <div className="budget-columns">
           <div className="budget-column bank-account-stack">
-            {hasAccounts && <section className="section panel" aria-labelledby="accounts-title">
+            <section className="section panel panel-main" aria-labelledby="accounts-title">
               <h2 id="accounts-title">Comptes courants</h2>
-              <div className="accounts">
+              {hasAccounts ? <div className="accounts">
                 {dashboard.accounts.map((account) => (
                   <article className="account" key={account.id}>
                     <h3>{bankAccountName(account)}</h3>
                     {props.balance?.(account.id)}
                   </article>
                 ))}
-              </div>
-            </section>}
+              </div> : <p className="budget-subtle">Aucun compte courant connecté.</p>}
+            </section>
             {props.savings}
           </div>
           {props.monthlyOperations}
         </div>
-        <div className="budget-column bank-services">
-          {hasAccounts && <section className="section bank-access" aria-labelledby="bank-access-title">
+        <div className="budget-columns bank-services">
+          <section className="section panel bank-access" aria-labelledby="bank-access-title">
             <h2 id="bank-access-title">Synchronisation et accès bancaire</h2>
             {dashboard.accounts.map((account) => (
               <BankAccountDetails key={account.id} account={account}
@@ -79,14 +79,14 @@ export function BankDashboardPage(props: PageProps) {
                 notice={notice?.accountId === account.id ? notice.text : undefined}
                 connect={props.connect} sync={props.sync} correct={props.correct} />
             ))}
-          </section>}
-          <div className="connect-actions">
-            <BankActionButton quiet type="button" disabled={busy}
-              onClick={() => props.connect('personal')}>Connecter un compte personnel</BankActionButton>
-            <BankActionButton quiet type="button" disabled={busy}
-              onClick={() => props.connect('professional')}>Connecter un compte professionnel</BankActionButton>
-          </div>
-          {action?.type === 'connect' && <p role="status">Ouverture de l’autorisation bancaire…</p>}
+            <div className="connect-actions">
+              <BankActionButton quiet type="button" disabled={busy}
+                onClick={() => props.connect('personal')}>Connecter un compte personnel</BankActionButton>
+              <BankActionButton quiet type="button" disabled={busy}
+                onClick={() => props.connect('professional')}>Connecter un compte professionnel</BankActionButton>
+            </div>
+            {action?.type === 'connect' && <p role="status">Ouverture de l’autorisation bancaire…</p>}
+          </section>
           <BankTransactions dashboard={dashboard} query={props.query} setQuery={props.setQuery}
             unavailable={props.historyAvailable ? null : <div>
               <p role="alert">{BANK_DATA_UNAVAILABLE}</p>
@@ -94,7 +94,7 @@ export function BankDashboardPage(props: PageProps) {
             </div>} />
         </div>
       </> : (
-        <section className="section" aria-label="Données bancaires indisponibles">
+        <section className="section panel" aria-label="Données bancaires indisponibles">
           <p role="alert">{BANK_DATA_UNAVAILABLE}</p>
           <BankActionButton type="button" disabled={action !== null} onClick={props.retryRead}>{action ? 'Nouvelle tentative…' : 'Réessayer'}</BankActionButton>
         </section>
