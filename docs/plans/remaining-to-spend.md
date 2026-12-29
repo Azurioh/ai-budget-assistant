@@ -198,7 +198,7 @@ Facts found in the test:
 - The current global `button` rules in `src/styles.css` draw borders on the glass buttons. They must be scoped to plain buttons or removed.
 - `GlassTabs` at `lg` has 40 px options inside a 48 px bar. Extend their touch area to at least 44 px from the app's CSS, without editing the library.
 
-The main amount sits on the page background. Each page has at most one yellow action and one content card: the calculation or chart, sure income, fixed charges, or current accounts. Secondary sections use headings, spacing and fine row dividers. Contribution settings open on demand, and account access and history follow the operations. On laptops, the shared layout reserves space for a classic scrollbar so navigation and content stay aligned across pages.
+The main amount sits on the page background. Each page has at most one yellow action and one content card: the calculation or chart, sure income, fixed charges, or current accounts. Secondary sections use headings, spacing and fine row dividers. Contribution settings open on demand, and account access and history follow the operations. On laptops, a full-width header holds the main amount and actions, with both content columns aligned 55 px below it. The main card leads on phones, after À faire on Mois. The shared layout reserves space for a classic scrollbar so navigation and content stay aligned across pages.
 
 ## Rows
 

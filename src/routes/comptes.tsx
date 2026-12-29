@@ -7,7 +7,6 @@ import { useParisDayRefresh } from '@/features/budget/presentation/use-paris-day
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { z } from 'zod'
 import { BankDashboardPage } from '@/features/bank-sync/presentation/bank-dashboard-page'
-import { bankAccountName } from '@/features/bank-sync/presentation/bank-display'
 import { useBankDashboard } from '@/features/bank-sync/presentation/use-bank-dashboard'
 import { getBankDashboard } from '@/features/bank-sync/presentation/server/bank-sync.functions'
 import { AccountDialog } from '@/features/budget/presentation/account-dialog'
@@ -57,8 +56,11 @@ function Comptes() {
   })
   const accounts = new Map(budget?.currentAccounts.map((account) => [account.id, account]))
 
-  const firstAccount = dashboard?.accounts[0]
-  const primaryAccount = firstAccount && accounts.get(firstAccount.id)
+  const firstWithoutBalance = dashboard?.accounts.find(({ id }) => {
+    const account = accounts.get(id)
+    return account !== undefined && account.saved === null
+  })
+  const primaryAccount = firstWithoutBalance && accounts.get(firstWithoutBalance.id)
   const typed = [...accounts.values()].flatMap(({ saved }) => saved ? [saved.balanceCents] : [])
   const total = typed.length > 0 ? euros(typed.reduce((sum, cents) => sum + cents, 0)) : undefined
   const totalNote = typed.length === 0
@@ -79,11 +81,10 @@ function Comptes() {
       writesDisabled={unavailable || !loaded.bank.result.ok}
       authorizationNotice={query.typeConserve === 1 ? 'Le type du compte a été conservé. Pour le changer, délie d’abord les revenus liés à ce compte.' : undefined}
       setQuery={(search) => { void navigate({ search, resetScroll: false }) }}
-      primaryBalance={firstAccount && primaryAccount && <BalanceAction account={primaryAccount} model={model} primary
-        accountName={bankAccountName(firstAccount)} bankBusy={bank.action !== null} />}
-      balance={(id, first) => {
+      primaryBalance={primaryAccount && <BalanceAction account={primaryAccount} model={model} primary bankBusy={bank.action !== null} />}
+      balance={(id) => {
         const account = accounts.get(id)
-        return account && <CurrentAccountBalanceCard account={account} model={model} primary={first} bankBusy={bank.action !== null} />
+        return account && <CurrentAccountBalanceCard account={account} model={model} bankBusy={bank.action !== null} />
       }}
       historicalLinks={(accountId) => budget && <HistoricalIncomeLinks accountId={accountId} budget={budget} model={model} />}
       savings={budget && <SavingsAccounts budget={budget} model={model} />}

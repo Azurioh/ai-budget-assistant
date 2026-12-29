@@ -1,5 +1,5 @@
-import { PageAmount } from '@/shared/ui/page-amount'
 import { useLaptopLayout } from '@/shared/ui/use-laptop-layout'
+import { PageAmount } from '@/shared/ui/page-amount'
 import { BudgetReadNotice } from '@/features/budget/presentation/budget-notices'
 import { useParisDayRefresh } from '@/features/budget/presentation/use-paris-day-refresh'
 import { Add01Icon } from '@hugeicons/core-free-icons'
@@ -23,8 +23,8 @@ export function ChargesPage({ budget, refresh, unavailable = false }: {
   refresh: () => Promise<void>
   unavailable?: boolean
 }) {
-  const laptop = useLaptopLayout()
   const { calculation } = budget
+  const layoutReady = useLaptopLayout() !== null
   useParisDayRefresh({ nextDay: budget.nextDay, refresh })
   const model = useChargeActions({ budget, refresh, unavailable, write: saveBudget })
   const readNotice = unavailable ? <BudgetReadNotice refresh={refresh} /> : null
@@ -33,16 +33,15 @@ export function ChargesPage({ budget, refresh, unavailable = false }: {
   const suggested = new Set(budget.links.filter(({ kind }) => kind === 'charge').map(({ recordId }) => recordId))
 
   const heading = (
-    <div key="heading" className="charges-heading">
-      <PageAmount title="Charges" amount={euros(reserved)}>
-        <p>Mis de côté ce mois-ci avant tes dépenses.</p>
-        {calculation.otherCurrencyCount > 0 && <p>{operationCountLabel(calculation.otherCurrencyCount)} en devise étrangère hors calcul.</p>}
-      </PageAmount>
+    <PageAmount title="Charges" amount={euros(reserved)} actions={
       <GlassButton type="button" className="budget-primary" material="tinted" disabled={pending || unavailable}
         onClick={(event) => { open({ event, charge: 'new' }) }}>
         <HugeiconsIcon icon={Add01Icon} size={20} aria-hidden="true" /> Ajouter une charge
       </GlassButton>
-    </div>
+    }>
+      <p>Mis de côté ce mois-ci avant tes dépenses.</p>
+      {calculation.otherCurrencyCount > 0 && <p>{operationCountLabel(calculation.otherCurrencyCount)} en devise étrangère hors calcul.</p>}
+    </PageAmount>
   )
   const fixed = (
     <section key="fixed" className={budget.charges.length > 0 ? 'panel budget-block charges-fixed' : 'budget-block charges-fixed'}>
@@ -56,15 +55,14 @@ export function ChargesPage({ budget, refresh, unavailable = false }: {
     </section>
   )
   const contributions = <div key="contributions" className="charges-contributions"><ContributionSettings budget={budget} model={model} /></div>
-  const savings = <div key="savings" className="charges-savings"><PlannedSavings calculation={calculation} version={budget.version} model={model} layoutReady={laptop !== null} /></div>
+  const savings = <div key="savings" className="charges-savings"><PlannedSavings calculation={calculation} version={budget.version} model={model} layoutReady={layoutReady} /></div>
   return (
     <main className="budget-screen budget-page charges-page" ref={screen} tabIndex={-1}>
       {!editing && readNotice}
-      <div className="charges-columns">
-        {laptop ? <>
-          <div className="charges-main-column">{heading}{fixed}{savings}</div>
-          {contributions}
-        </> : [heading, contributions, savings, fixed]}
+      {heading}
+      <div className="budget-columns">
+        {fixed}
+        <div className="budget-column">{savings}{contributions}</div>
       </div>
       {(notice || (!editing && error) || (!editing && pending)) && <div className="budget-feedback">
         {notice && <div className="budget-feedback-row">

@@ -82,3 +82,111 @@ async function alignment(page) {
     return [rail.left, rail.top, rail.width, title.left, title.top + window.scrollY, content.right]
   })
 }
+
+test('aligns content under the shared header and groups each heading with its content', async ({ page, app }) => {
+  await seedMonth(app.pool)
+  const laptop = page.viewportSize().width >= 1024
+  await page.goto('/')
+  const views = [
+    { name: 'Relevé', left: 'Le calcul', right: ['À faire', 'D’ici la fin du mois', 'Pas encore compté'] },
+    { name: 'Rythme', left: 'Le rythme du mois', right: ['À faire', 'D’où vient ce montant', 'D’ici la fin du mois', 'Pas encore compté'] },
+    { name: 'Revenus', path: '/revenus', left: /^Sûrs/, right: [/^Probables/, /^Incertains/, 'Pas encore reçus le mois dernier'] },
+    { name: 'Charges', path: '/charges', left: /^Charges fixes/, right: [/^Épargne prévue/, /^Cotisations/] },
+    { name: 'Comptes', path: '/comptes', left: 'Comptes courants', right: [/^Opérations/] },
+  ]
+  for (const { name, path, left, right } of views) {
+    if (path) {
+      await page.goto(path)
+    } else {
+      if (name === 'Rythme') {
+        await page.getByRole('radio', { name }).click()
+      }
+      await expect(page.getByRole('radio', { name })).toBeChecked()
+    }
+    const header = page.locator('main .page-amount')
+    const columns = page.locator('main .budget-columns')
+    const first = columns.locator(':scope > *').first()
+    const second = columns.locator(':scope > *').last()
+    await expect(first.getByRole('heading', { name: left })).toBeVisible()
+    const following = laptop || path ? right : right.slice(1)
+    await expect(second.getByRole('heading', { level: 2 })).toHaveText(following)
+
+    const layout = await columns.evaluate((element) => {
+      const headerBounds = document.querySelector('main .page-amount').getBoundingClientRect()
+      const [leftBounds, rightBounds] = Array.from(element.children, (column) => column.getBoundingClientRect())
+      const sections = Array.from(element.querySelectorAll('section'))
+      const sectionGaps = Array.from(element.querySelectorAll('.budget-column')).flatMap((column) =>
+        Array.from(column.children).slice(1).map((section) =>
+          section.getBoundingClientRect().top - section.previousElementSibling.getBoundingClientRect().bottom))
+      const range = document.createRange()
+      const textEdge = (container) => {
+        const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT)
+        for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+          if (text.textContent.trim()) {
+            range.selectNodeContents(text)
+            const box = range.getBoundingClientRect()
+            if (box.height > 0) {
+              return box
+            }
+          }
+        }
+        return container.getBoundingClientRect()
+      }
+      return {
+        gap: leftBounds.top - headerBounds.bottom,
+        left: [leftBounds.left, leftBounds.right, leftBounds.top, leftBounds.bottom],
+        right: [rightBounds.left, rightBounds.right, rightBounds.top, rightBounds.bottom],
+        sectionGap: sectionGaps.length > 0 ? Math.min(...sectionGaps) : null,
+        headings: sections.flatMap((section) => {
+          const heading = section.querySelector(':scope > h2')
+          const content = heading?.nextElementSibling
+          if (!content || section.classList.contains('month-chart')) {
+            return []
+          }
+          return [{ title: heading.textContent, gap: textEdge(content).top - textEdge(heading).bottom }]
+        }),
+      }
+    })
+    if (laptop) {
+      expect(layout.gap, name).toBeCloseTo(55, 0)
+      expect(layout.left[2], name).toBeCloseTo(layout.right[2], 0)
+    } else {
+      expect(layout.left.slice(0, 2), name).toEqual(layout.right.slice(0, 2))
+      expect(layout.right[2] - layout.left[3], name).toBeCloseTo(34, 0)
+      if (!path) {
+        const action = await header.getByRole('button', { name: 'Ajouter un revenu' }).boundingBox()
+        const amount = await header.locator('.page-amount-copy').boundingBox()
+        const switcher = await header.locator('.month-bar').boundingBox()
+        const tasks = await page.getByRole('region', { name: 'À faire' }).boundingBox()
+        expect(action.y - amount.y - amount.height).toBeCloseTo(21, 0)
+        expect(switcher.y - action.y - action.height).toBeCloseTo(21, 0)
+        expect(tasks.y - switcher.y - switcher.height).toBeCloseTo(34, 0)
+        expect(layout.left[2] - tasks.y - tasks.height).toBeCloseTo(34, 0)
+      }
+    }
+    if (layout.sectionGap !== null) {
+      expect(layout.sectionGap, name).toBeGreaterThanOrEqual(34)
+    }
+    for (const heading of layout.headings) {
+      expect(heading.gap, heading.title).toBeGreaterThanOrEqual(0)
+      expect(heading.gap, heading.title).toBeLessThan(layout.sectionGap ?? 34)
+    }
+  }
+})
+
+test('lines up the savings track with the exact field and keeps Rythme rows uniform', async ({ page, app }) => {
+  await seedMonth(app.pool)
+  await page.goto('/charges')
+  const track = await page.locator('.charges-slider [data-slot="slider-track"]').boundingBox()
+  const field = await page.getByLabel('Montant exact en euros').boundingBox()
+  expect(track.x).toBeCloseTo(field.x, 0)
+  expect(track.x + track.width).toBeCloseTo(field.x + field.width, 0)
+  await page.goto('/')
+  await page.getByRole('radio', { name: 'Rythme' }).click()
+  const rows = page.locator('.month-breakdown .amount-row')
+  await expect(rows.first()).toBeVisible()
+  const sizes = await rows.evaluateAll((elements) => elements.map((row) => row.getBoundingClientRect().height))
+  expect(sizes.length).toBeGreaterThan(1)
+  expect(Math.min(...sizes)).toBeGreaterThanOrEqual(44)
+  expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1)
+})

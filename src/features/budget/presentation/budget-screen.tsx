@@ -1,6 +1,7 @@
+import { useLaptopLayout } from '@/shared/ui/use-laptop-layout'
 import { PageAmount } from '@/shared/ui/page-amount'
 import { AddIncomeButton } from '@/features/budget/presentation/add-income-button'
-import { BudgetNotices, BudgetReadNotice } from '@/features/budget/presentation/budget-notices'
+import { BudgetNotices, BudgetReadNotice, BudgetTasks } from '@/features/budget/presentation/budget-notices'
 import { useParisDayRefresh } from '@/features/budget/presentation/use-paris-day-refresh'
 import { useState, type MouseEvent } from 'react'
 import { GlassButton } from '@/components/liquid-glass/glass-button'
@@ -72,19 +73,20 @@ export function BudgetScreen(props: BudgetScreenProps) {
     void change({ command: { action: 'report-income', id }, message: 'Revenu reporté à aujourd’hui' })
   }
 
+  const laptop = useLaptopLayout()
+  const tasks = <BudgetTasks budget={budget} />
   const overview = (
-    <div key="hero" className="month-hero">
-      <PageAmount title="Reste à dépenser" amount={euros(budget.calculation.remainingCents)}>
-        <p>{dailyNote(budget.calculation)}</p>
-      </PageAmount>
+    <PageAmount title="Reste à dépenser" amount={euros(budget.calculation.remainingCents)} actions={<>
       <AddIncomeButton onClick={add} />
       <div className="month-bar">
         <span>{monthLabel(budget.settings.month)} · {dayLabel(budget.today)}</span>
         <GlassTabs aria-label="Vue du mois" className="budget-switch" size="lg" options={VIEW_OPTIONS} value={view}
           onValueChange={(next) => { void switchView(next) }} />
       </div>
-      <BudgetNotices budget={budget} showMatches />
-    </div>
+    </>}>
+      <p>{dailyNote(budget.calculation)}</p>
+      <BudgetNotices budget={budget} />
+    </PageAmount>
   )
 
   return (
@@ -102,9 +104,13 @@ export function BudgetScreen(props: BudgetScreenProps) {
       )}
       {props.page === 'income'
         ? <IncomePage budget={budget} add={add} open={open} report={report} pending={pending || unavailable} />
-        : view === 'releve'
-          ? <MonthReleve budget={budget} overview={overview} open={open} />
-          : <MonthRythme budget={budget} overview={overview} open={open} />}
+        : <div className="budget-page">
+          {overview}
+          {!laptop && tasks}
+          {view === 'releve'
+            ? <MonthReleve budget={budget} tasks={laptop ? tasks : null} open={open} />
+            : <MonthRythme budget={budget} tasks={laptop ? tasks : null} open={open} />}
+        </div>}
       {editing && <IncomeDialog
         key={editing === 'new' ? editing : editing.id}
         budget={budget}

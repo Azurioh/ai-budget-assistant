@@ -16,7 +16,7 @@ type Gesture = { pointerId: number } | { key: string }
 type ExactAmount = { text: string; version: BudgetVersion }
 type Refusal = { cents: number; version: BudgetVersion; phase: 'refreshing' | 'review' }
 
-/** @param props Current totals, the settings write action and responsive layout readiness.
+/** @param props Current totals, the settings write action and their current version.
  * @returns Planned savings with a release-to-save slider and an exact amount field.
  */
 export function PlannedSavings({ calculation, version, model, layoutReady }: {

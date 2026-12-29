@@ -36,12 +36,10 @@ export function MonthlyAccountOperations({ budget, model }: SectionProps) {
   return (
     <section className="budget-block accounts-month" aria-labelledby="accounts-month">
       <h2 id="accounts-month">Opérations · {monthLabel(budget.settings.month)}</h2>
-      {budget.questionCount > 0 && <>
-        <p><a className="budget-inline-link account-question-link" href="#virements-a-classer">
-          {operationCountLabel(budget.questionCount)} à classer
-        </a></p>
+      {budget.questionCount > 0 && (
         <section id="virements-a-classer" className="account-questions" aria-labelledby="account-questions-title" tabIndex={-1}>
           <h3 id="account-questions-title">Virements à classer</h3>
+          <p className="budget-subtle">{operationCountLabel(budget.questionCount)}</p>
           <ul className="amount-list">
             {operations.filter(({ id }) => questions.has(id)).map((operation) => {
               const suggestion = questions.get(operation.id)?.suggestion
@@ -67,7 +65,7 @@ export function MonthlyAccountOperations({ budget, model }: SectionProps) {
             })}
           </ul>
         </section>
-      </>}
+      )}
       {operations.length === 0 && <p>Aucune opération ce mois-ci. Synchronise tes comptes pour afficher leurs opérations.</p>}
       <ul className="amount-list">
         {operations.filter(({ id }) => !questions.has(id)).map((operation) => {

@@ -15,7 +15,7 @@ test('renders the ledger and curve and restores the cookie view on SSR and back 
   await expect.poll(async () => (await page.context().cookies()).find(({ name }) => name === 'budget-view')?.value).toBe('rythme')
   const response = await page.request.get(page.url())
   expect(response.ok()).toBe(true)
-  expect(await response.text()).toContain('class="month-rythme"')
+  expect(await response.text()).toContain('class="budget-columns month-rythme"')
   await sectionControl(page, 'Revenus').click()
   await expect(page).toHaveURL(/\/revenus$/)
   await expect(page.getByRole('heading', { name: 'Revenus', exact: true })).toBeVisible()
@@ -96,43 +96,16 @@ test('draws actual spending and a zero line without a regular pace', async ({ pa
   await expect(curve.locator('path[stroke="var(--chart-pace)"]')).toHaveCount(0)
   const add = page.getByRole('button', { name: 'Ajouter un revenu' })
   await expect(add).toBeVisible()
-  expect((await add.boundingBox()).y - await bottom(page.locator('.month-hero .page-amount'))).toBeGreaterThanOrEqual(13)
+  const copy = page.locator('.page-amount-copy')
+  const amount = await copy.boundingBox()
+  const action = await add.boundingBox()
+  if (page.viewportSize().width < 1024) {
+    expect(action.y - amount.y - amount.height).toBeCloseTo(21, 0)
+  } else {
+    expect(action.x).toBeGreaterThanOrEqual(amount.x + amount.width)
+  }
   await expect(page.getByText('Rien de prévu d’ici la fin du mois.')).toBeVisible()
   await expect(page.getByText('Aucun revenu n’a encore été saisi.')).toBeVisible()
-})
-
-test('aligns the ledger panels on a phone and balances both columns on a laptop', async ({ page, app }) => {
-  await seedMonth(app.pool)
-  await page.goto('/')
-  const ledger = page.getByRole('region', { name: 'Détail du calcul' })
-  const aside = page.locator('.month-aside')
-  const headings = page.locator('.month-ledger h2, .month-aside h2')
-  if (page.viewportSize().width < 1024) {
-    await expect(headings).toHaveText(['Le calcul', 'Pas encore compté', 'D’ici la fin du mois'])
-    const panels = [ledger, aside.locator('section').first(), aside.locator('section').last()]
-    const edges = await Promise.all(panels.map(async (panel) => {
-      const { x, width } = await panel.boundingBox()
-      return [x, x + width]
-    }))
-    expect(edges).toEqual([edges[0], edges[0], edges[0]])
-    return
-  }
-
-  await expect(headings).toHaveText(['Pas encore compté', 'D’ici la fin du mois', 'Le calcul'])
-  await expectColumns(aside, ledger)
-
-  await page.getByRole('radio', { name: 'Rythme' }).click()
-  await expectColumns(page.locator('.month-pace'), page.locator('.month-under'))
-
-  await sectionControl(page, 'Revenus').click()
-  await expect(page.locator('.income-group h2')).toHaveText([/^Probables/, /^Incertains/, /^Sûrs/])
-  await expectColumns(page.locator('.income-column').first(), page.locator('.income-column').last())
-
-  await sectionControl(page, 'Charges').click()
-  await expect(page.locator('.charges-columns h2')).toHaveText([/^Charges fixes/, /^Épargne prévue/, /^Cotisations/])
-  await page.getByText('Modifier mes cotisations', { exact: true }).click()
-  expect(await bottom(page.locator('.charges-fixed'))).toBeLessThan((await page.locator('.charges-savings').boundingBox()).y)
-  await expectColumns(page.locator('.charges-savings'), page.locator('.charges-contributions'))
 })
 
 test('switches navigation at 1024 px and keeps four keyboard-accessible items without horizontal overflow', async ({ page, app }) => {
@@ -193,16 +166,4 @@ async function expectTapTargets(page, section) {
     .evaluateAll((targets) => targets.filter((element) => element.getBoundingClientRect().height < 44)
       .map((element) => ({ label: element.textContent?.trim(), height: element.getBoundingClientRect().height })))
   expect(undersized, section).toEqual([])
-}
-
-async function bottom(locator) {
-  const { y, height } = await locator.boundingBox()
-  return y + height
-}
-
-async function expectColumns(left, right) {
-  await expect(left).toBeVisible()
-  await expect(right).toBeVisible()
-  expect((await left.boundingBox()).x).toBeLessThan((await right.boundingBox()).x)
-  expect(Math.abs(await bottom(left) - await bottom(right))).toBeLessThanOrEqual(250)
 }

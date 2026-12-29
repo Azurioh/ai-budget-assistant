@@ -1,4 +1,3 @@
-import { useLaptopLayout } from '@/shared/ui/use-laptop-layout'
 import type { ReactNode } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { ArrowDown01Icon } from '@hugeicons/core-free-icons'
@@ -10,14 +9,13 @@ import { estimatedContributionNote, MonthMaybe, MonthUpcoming, type OpenIncome }
 /** @param props Current snapshot and income dialog actions.
  * @returns The ledger view of the current month.
  */
-export function MonthReleve({ budget, overview, open }: { budget: BudgetDisplay; overview: ReactNode; open: OpenIncome }) {
+export function MonthReleve({ budget, tasks, open }: { budget: BudgetDisplay; tasks: ReactNode; open: OpenIncome }) {
   const { calculation } = budget
   let running = calculation.sureCents
   const parts = ledgerParts(budget).map((part) => {
     running -= part.cents
     return { ...part, running }
   })
-  const laptop = useLaptopLayout()
   const estimate = estimatedContributionNote(budget)
   const hasEntries = hasLedgerEntries(budget)
   const ledger = (
@@ -52,10 +50,11 @@ export function MonthReleve({ budget, overview, open }: { budget: BudgetDisplay;
     </section>
   )
   const aside = (
-    <div key="aside" className="month-aside">
-      <MonthMaybe budget={budget} open={open} />
+    <div className="budget-column month-aside">
+      {tasks}
       <MonthUpcoming budget={budget} open={open} />
+      <MonthMaybe budget={budget} open={open} />
     </div>
   )
-  return <div className="month-releve">{laptop ? [overview, aside, ledger] : [overview, ledger, aside]}</div>
+  return <div className="budget-columns">{ledger}{aside}</div>
 }
