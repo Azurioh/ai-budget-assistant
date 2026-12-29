@@ -11,7 +11,6 @@ const MIN_AXIS_GUTTER = 55
 const AXIS_CHARACTER_WIDTH = 8
 const AXIS_GAP = 8
 const PLOT_TOP = 89
-const SURPLUS_LABEL_SPACE = 34
 const PLOT_BOTTOM = 34
 const PLOT_RIGHT = 13
 const WEEKLY_TICKS = [1, 8, 15, 22]
@@ -62,8 +61,8 @@ function tangent({ before, after }: { before: number | undefined; after: number 
 /** @param params The rendered dimensions, month length and visible values in cents.
  * @returns Plot bounds, labels and matching day/value coordinate transforms.
  */
-export function chartGeometry(params: { width: number; height: number; monthDays: number; values: readonly number[]; hasRefundSurplus?: boolean }) {
-  const { width, height, monthDays, values, hasRefundSurplus } = params
+export function chartGeometry(params: { width: number; height: number; monthDays: number; values: readonly number[]; minimumTop?: number }) {
+  const { width, height, monthDays, values, minimumTop } = params
   const low = Math.min(0, ...values)
   const high = Math.max(0, ...values)
   const target = Math.max(1, (high - low) / AXIS_INTERVALS / CENTS_PER_EURO)
@@ -79,7 +78,7 @@ export function chartGeometry(params: { width: number; height: number; monthDays
   const left = Math.max(MIN_AXIS_GUTTER, longestLabel * AXIS_CHARACTER_WIDTH + AXIS_GAP)
   const right = Math.max(left + 1, width - PLOT_RIGHT)
   const floor = height - PLOT_BOTTOM
-  const top = PLOT_TOP + (hasRefundSurplus ? SURPLUS_LABEL_SPACE : 0)
+  const top = Math.max(PLOT_TOP, minimumTop ?? 0)
   const x = (day: number) => left + day / monthDays * (right - left)
   const y = (cents: number) => floor - (cents / step - first) / (last - first) * (floor - top)
   const dayAt = (offset: number) => Math.round((offset - left) / (right - left) * monthDays)

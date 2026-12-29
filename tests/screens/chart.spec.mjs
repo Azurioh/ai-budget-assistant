@@ -132,6 +132,34 @@ test('describes cumulative spending separately from the selected day', async ({ 
   await expect(slider).toHaveAttribute('aria-valuetext', /Ce jour-là : 240,00\s€ dépensés/)
 })
 
+for (const withIncome of [true, false]) {
+  test(`clears the measured €2,000 refund bubble at 360px ${withIncome ? 'with' : 'without'} sure income`, async ({ page, app }) => {
+    const { credit, debit, proTransfer, persoTransfer } = await seedFixedMonth(app.pool)
+    await app.pool.query('DELETE FROM transactions WHERE id IN ($1, $2)', [proTransfer, persoTransfer])
+    await app.pool.query('DELETE FROM fixed_charges')
+    if (withIncome) {
+      await app.pool.query("UPDATE incomes SET amount_cents = 200000, account_kind = 'personal' WHERE transaction_id IS NULL AND received_on IS NOT NULL")
+    } else {
+      await app.pool.query('DELETE FROM incomes')
+    }
+    await app.pool.query('UPDATE transactions SET effective_date = effective_date - 1, amount_cents = $2 WHERE id = $1', [debit, withIncome ? 200000 : 100000])
+    await app.pool.query('UPDATE transactions SET amount_cents = 200000 WHERE id = $1', [credit])
+    await app.pool.query("INSERT INTO operation_corrections (transaction_id, treatment, answered_at) VALUES ($1, 'refund', $2)", [credit, FIXTURE_INSTANT])
+    await page.setViewportSize({ width: 360, height: 900 })
+    const slider = await openChart(page)
+    await slider.press('End')
+    const bubble = slider.locator('.chart-tip')
+    await expect(bubble).toContainText(/2\s000,00\s€ remboursés nets/)
+    if (!withIncome) {
+      await expect(bubble).toContainText(/Excédent de remboursements : 1\s000,00\s€/)
+    }
+    await expect.poll(() => slider.evaluate(layoutProblems)).toEqual([])
+    // A taller bubble must also move the curve below it.
+    await bubble.evaluate((element) => { element.style.lineHeight = '4' })
+    await expect.poll(() => slider.evaluate(layoutProblems)).toEqual([])
+  })
+}
+
 test('retains the empty month message', async ({ page }) => {
   await openChart(page)
   await expect(page.getByText('Ton mois est vide. Ajoute un revenu pour commencer.')).toBeVisible()

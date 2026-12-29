@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { dayOf, shiftDay } from '@/features/budget/domain/budget-calendar'
 import { dayLabel, euros, type BudgetDisplay } from '@/features/budget/presentation/budget-display'
 import { chartEuros, chartGeometry, monotonePath } from '@/features/budget/presentation/month-chart-geometry'
@@ -12,6 +12,7 @@ const MARKER_GAP = 8
 const LABEL_BASELINE = 4
 const MARKER_RADIUS = 6
 const PLOT_LABEL_SPACE = 89
+const PLOT_SPACE_BELOW_TIP = 144
 const MONTH_FORMAT = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', month: 'short' })
 
 /** @param props The monthly snapshot.
@@ -35,7 +36,10 @@ function ChartContents({ budget }: { budget: BudgetDisplay }) {
   const today = dayOf(budget.today)
   const [picked, setPicked] = useState<number | null>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
+  const [tipHeight, setTipHeight] = useState(0)
   const plotRef = useRef<HTMLDivElement>(null)
+  const tipRef = useRef<HTMLDivElement>(null)
+  const tipVisible = picked !== null
 
   useEffect(() => {
     const plot = plotRef.current
@@ -49,6 +53,18 @@ function ChartContents({ budget }: { budget: BudgetDisplay }) {
     observer.observe(plot)
     return () => observer.disconnect()
   }, [])
+
+  useLayoutEffect(() => {
+    const tip = tipRef.current
+    if (!tipVisible || !tip) {
+      return
+    }
+    const measure = () => { setTipHeight(Math.ceil(tip.getBoundingClientRect().height)) }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(tip)
+    return () => observer.disconnect()
+  }, [tipVisible])
 
   const showSpending = sureCents === 0
   const ideal = showSpending || remainingCents < 0 ? null : curve[today].evenPaceCents
@@ -73,8 +89,10 @@ function ChartContents({ budget }: { budget: BudgetDisplay }) {
   const elapsed = curve.slice(0, today + 1)
   const values = elapsed.map(({ balanceCents }) =>
     displayedValue({ showSpending, startCents, balanceCents: balanceCents ?? remainingCents }))
-  const hasRefundSurplus = showSpending && elapsed.some(({ balanceCents }) => (balanceCents ?? remainingCents) > startCents)
-  const geometry = chartGeometry({ ...size, monthDays, values, hasRefundSurplus })
+  const minimumTop = tipVisible ? tipHeight + TIP_GAP : 0
+  const minimumHeight = tipVisible ? minimumTop + PLOT_SPACE_BELOW_TIP : undefined
+  const height = Math.max(size.height, minimumHeight ?? 0)
+  const geometry = chartGeometry({ width: size.width, height, monthDays, values, minimumTop })
   const { x, y, left, right, top, floor, axisGap, ticks, dateTicks } = geometry
   const month = MONTH_FORMAT.format(dateFromIso(settings.month))
   const path = monotonePath(values.map((cents, index) => ({ x: x(index), y: y(cents) })))
@@ -98,6 +116,7 @@ function ChartContents({ budget }: { budget: BudgetDisplay }) {
       </div>
       {refundSurplus && <p className="budget-subtle">{refundSurplus}</p>}
       <div ref={plotRef} className="chart-plot" role="slider" tabIndex={0} aria-label="Jour du mois, rythme des dépenses"
+        style={{ minBlockSize: minimumHeight }}
         aria-valuemin={FIRST_DAY} aria-valuemax={today} aria-valuenow={day}
         aria-valuetext={`${date} : ${amountText}. ${spendingText}${paceText}.${daySurplus ? ` ${daySurplus}` : ''}`}
         onKeyDown={(event) => {
@@ -125,7 +144,7 @@ function ChartContents({ budget }: { budget: BudgetDisplay }) {
             </g>
           ))}
           {dateTicks.map((dateDay) => (
-            <text key={dateDay} className="chart-date-tick" x={x(dateDay)} y={size.height - axisGap}
+            <text key={dateDay} className="chart-date-tick" x={x(dateDay)} y={height - axisGap}
               textAnchor={dateDay === monthDays ? 'end' : 'middle'}>
               {dateDay === FIRST_DAY ? FIRST_DAY_LABEL : dateDay}{(wide || dateDay === monthDays) && ` ${month}`}
             </text>
@@ -139,7 +158,7 @@ function ChartContents({ budget }: { budget: BudgetDisplay }) {
           {picked === null && <text className="chart-today-label" y={top - TIP_GAP}
             x={todayX + (labelFitsLeft ? -MARKER_GAP : MARKER_GAP)} textAnchor={labelFitsLeft ? 'end' : 'start'}>Aujourd’hui</text>}
         </svg>}
-        {picked !== null && <div className="chart-tip" aria-hidden="true" style={tipPosition}>
+        {tipVisible && <div ref={tipRef} className="chart-tip" aria-hidden="true" style={tipPosition}>
           {date}
           <strong>{amountText}</strong>
           {spendingText}

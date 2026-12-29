@@ -11,6 +11,7 @@ type Answer = NonNullable<BudgetDisplay['questions'][number]['suggestion']>
 const EXPENSE = { treatment: 'spending', savingsAccountId: null } satisfies Answer
 const OWN_ACCOUNT = { treatment: 'own-account', savingsAccountId: null } satisfies Answer
 const REPEAT_POINTER_MS = 500
+const REPEAT_POINTER_RADIUS = 13
 const QUESTION_DESCRIPTION = 'account-questions-progress account-questions-transfer account-questions-account'
 
 /** @param command The existing inverse command behind the accounts undo action.
@@ -34,7 +35,7 @@ export function operationUndoId(command: BudgetCommand | null | undefined) {
 export function AccountClassifyCard({ budget, model }: { budget: BudgetDisplay; model: Model }) {
   const heading = useRef<HTMLHeadingElement>(null)
   const saving = useRef(false)
-  const pointerReadyAt = useRef(0)
+  const previousTap = useRef<{ x: number; y: number; until: number } | null>(null)
   const [focus, setFocus] = useState<HTMLButtonElement | 'heading' | null>(null)
   const [seen, setSeen] = useState(() => new Set(budget.questions.map(({ transactionId }) => transactionId)))
   const unseen = budget.questions.filter(({ transactionId }) => !seen.has(transactionId))
@@ -59,20 +60,26 @@ export function AccountClassifyCard({ budget, model }: { budget: BudgetDisplay; 
     }
   }, [focus, model.pending])
 
-  function canActivate(event: MouseEvent<HTMLButtonElement>) {
-    return !disabled && !saving.current
-      && (event.detail === 0 || (event.detail === 1 && realDateProvider.monotonicMs() >= pointerReadyAt.current))
+  function repeatsTap(event: MouseEvent<HTMLButtonElement>) {
+    const tap = previousTap.current
+    return event.detail > 0 && tap !== null && realDateProvider.monotonicMs() < tap.until
+      && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) <= REPEAT_POINTER_RADIUS
   }
 
-  async function saveAnswer({ event, action }: { event: MouseEvent<HTMLButtonElement>; action: () => Promise<boolean> | boolean }) {
-    if (!canActivate(event)) {
+  async function saveAnswer({ event, action, undo }: {
+    event: MouseEvent<HTMLButtonElement>; action: () => Promise<boolean> | boolean; undo?: boolean
+  }) {
+    if (disabled || saving.current || (!undo && repeatsTap(event))) {
       return
     }
     const trigger = event.currentTarget
+    const tap = event.detail > 0 ? { x: event.clientX, y: event.clientY } : null
     saving.current = true
     const saved = await action()
-    // Keep the new question protected even when the previous save took longer than a double tap.
-    pointerReadyAt.current = realDateProvider.monotonicMs() + REPEAT_POINTER_MS
+    // Measure the repeat window from settlement, including slow writes.
+    if (tap) {
+      previousTap.current = { ...tap, until: realDateProvider.monotonicMs() + REPEAT_POINTER_MS }
+    }
     saving.current = false
     setFocus(saved ? 'heading' : trigger)
   }
@@ -108,7 +115,7 @@ export function AccountClassifyCard({ budget, model }: { budget: BudgetDisplay; 
             onClick={(event) => { answer({ event, correction: EXPENSE }) }}>Une dépense</button>
           <button type="button" className="account-operation-button" disabled={disabled}
             onClick={(event) => {
-              if (canActivate(event)) {
+              if (!disabled && !saving.current && !repeatsTap(event)) {
                 model.open({ event, target: { type: 'operation', id: operation.id }, focusAfterSave: () => heading.current })
               }
             }}>De l’épargne</button>
@@ -117,7 +124,7 @@ export function AccountClassifyCard({ budget, model }: { budget: BudgetDisplay; 
         </div>
       </> : <p className="budget-subtle account-classify-empty">Rien d’autre à faire ici ce mois-ci.</p>}
       {undoAvailable && <button type="button" className="account-operation-button account-classify-undo" disabled={disabled}
-        onKeyDown={preventRepeatedAnswer} onClick={(event) => { void saveAnswer({ event, action: model.undo }) }}>Annuler la dernière réponse</button>}
+        onKeyDown={preventRepeatedAnswer} onClick={(event) => { void saveAnswer({ event, action: model.undo, undo: true }) }}>Annuler la dernière réponse</button>}
     </section>
   )
 }
