@@ -1,24 +1,25 @@
 const ERROR_MESSAGES: Readonly<Record<string, string>> = {
-  ACCOUNT_NOT_FOUND: 'This account could not be found. Refresh the page and try again.',
-  ASPSP_PSU_ACTION_REQUIRED: 'Your bank needs you to take action. Check your bank and reconnect the account.',
-  ASPSP_RATE_LIMIT_EXCEEDED: 'The bank has limited requests. Wait six hours before trying again.',
-  ASPSP_TIMEOUT: 'The bank took too long to respond. Try again.',
-  CLOSED_SESSION: 'Bank access is closed. Reconnect the account to sync again.',
-  DATABASE_ERROR: 'The local database could not be reached. Check that it is running and try again.',
-  EXPIRED_SESSION: 'Bank access has expired. Reconnect the account to sync again.',
-  NETWORK_ERROR: 'Could not reach the bank. Try again.',
-  PSU_HEADER_NOT_PROVIDED: 'Remove the BANK_PSU_IP setting and restart the app.',
-  RECONNECT_REQUIRED: 'The account needs fresh consent. Reconnect it to sync again.',
-  REQUEST_TIMEOUT: 'The request took too long. Try again.',
-  REVOKED_SESSION: 'Bank access was revoked. Reconnect the account to sync again.',
-  SYNC_DATA_LIMIT: 'The bank returned too much data in one sync. No transactions were saved. Try syncing again later.',
-  SYNC_IN_PROGRESS: 'A sync is already running for this account.',
-  SYNC_INTERRUPTED: 'The previous sync was interrupted. Try again.',
-  UNSUPPORTED_ACCOUNT_KIND: 'The bank does not support connecting this kind of account.',
+  ACCOUNT_KIND_LINKED_INCOME: 'Délie d’abord les revenus liés à ce compte avant de changer son type.',
+  ACCOUNT_NOT_FOUND: 'Ce compte est introuvable. Actualisez la page et réessayez.',
+  ASPSP_PSU_ACTION_REQUIRED: 'Votre banque vous demande une action. Consultez votre espace bancaire, puis reconnectez le compte.',
+  ASPSP_RATE_LIMIT_EXCEEDED: 'La banque a limité les demandes. Attendez six heures avant de réessayer.',
+  ASPSP_TIMEOUT: 'La banque a mis trop de temps à répondre. Réessayez.',
+  CLOSED_SESSION: 'L’accès bancaire est fermé. Reconnectez le compte pour le synchroniser.',
+  DATABASE_ERROR: 'La base de données locale est inaccessible. Vérifiez qu’elle est en cours d’exécution, puis réessayez.',
+  EXPIRED_SESSION: 'L’accès bancaire a expiré. Reconnectez le compte pour le synchroniser.',
+  NETWORK_ERROR: 'Impossible de joindre la banque. Réessayez.',
+  PSU_HEADER_NOT_PROVIDED: 'Retirez le réglage de l’adresse IP bancaire, puis redémarrez l’application.',
+  RECONNECT_REQUIRED: 'Le compte nécessite une nouvelle autorisation. Reconnectez-le pour le synchroniser.',
+  REQUEST_TIMEOUT: 'Le délai de la demande a expiré. Réessayez.',
+  REVOKED_SESSION: 'L’accès bancaire a été révoqué. Reconnectez le compte pour le synchroniser.',
+  SYNC_DATA_LIMIT: 'La banque a renvoyé trop de données en une fois. Aucune opération n’a été enregistrée. Réessayez plus tard.',
+  SYNC_IN_PROGRESS: 'Une synchronisation est déjà en cours pour ce compte.',
+  SYNC_INTERRUPTED: 'La synchronisation précédente a été interrompue. Réessayez.',
+  UNSUPPORTED_ACCOUNT_KIND: 'La banque ne permet pas de connecter ce type de compte.',
 }
 
 /** The owner-facing dashboard load failure. */
-export const BANK_DATA_UNAVAILABLE = 'Could not load bank data. Check that the local database is running, then try again.'
+export const BANK_DATA_UNAVAILABLE = 'Impossible de charger les données bancaires. Vérifiez que la base de données locale est en cours d’exécution, puis réessayez.'
 
 /** @param options A possible error code and a fallback for the attempted action.
  * @returns A plain-language message without bank or internal diagnostics.

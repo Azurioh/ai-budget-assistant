@@ -1,4 +1,4 @@
-import type { AccountKind } from '@/features/bank-sync/application/ports/authorization.repository'
+import type { AccountKind } from '@/shared/domain/account-kind'
 import type { IgnoredBankStatus } from '@/features/bank-sync/domain/bank-operation'
 
 /** One page of the owner's transaction history. */
@@ -92,5 +92,5 @@ export interface BankDashboardRepository {
    * @returns Whether the account exists.
    * @throws StorageError if the update fails.
    */
-  correctKind(params: { accountId: string; kind: AccountKind }): Promise<boolean>
+  correctKind(params: { accountId: string; kind: AccountKind }): Promise<'updated' | 'not-found' | 'linked-income'>
 }

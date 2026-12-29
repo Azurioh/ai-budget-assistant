@@ -54,3 +54,10 @@ jobs:
         run: pnpm test:db
         env:
           TEST_DATABASE_URL: postgresql://budget_poc:ci_credential@127.0.0.1:${{ job.services.postgres.ports[5432] }}/budget_poc_test
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - name: Test production screens with fictional data
+        run: pnpm test:screens
+        env:
+          SCREEN_FIXTURES: '1'
+          TEST_DATABASE_URL: postgresql://budget_poc:ci_credential@127.0.0.1:${{ job.services.postgres.ports[5432] }}/budget_poc_test

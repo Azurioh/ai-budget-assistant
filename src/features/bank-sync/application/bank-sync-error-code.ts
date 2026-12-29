@@ -1,5 +1,5 @@
 import { BankClientError, type BankErrorCode } from '@/features/bank-sync/application/ports/bank-client-error'
-import { StorageError } from '@/features/bank-sync/application/ports/storage-error'
+import { StorageError } from '@/shared/database/storage-error'
 
 /**
  * Maps an exception to its public error code.

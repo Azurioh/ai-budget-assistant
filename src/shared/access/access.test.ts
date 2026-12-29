@@ -10,8 +10,8 @@ const LOOPBACK = '127.0.0.1'
 const OWNER_LOGIN = ['owner', 'example.test'].join('@')
 const OTHER_LOGIN = ['other', 'example.test'].join('@')
 const LOGIN_HEADER = 'Tailscale-User-Login'
-const PAGE_HEADING = 'Budget assistant'
-const READ_FAILURE = 'Could not load bank data.'
+const PAGE_HEADING = '<h1>Comptes</h1>'
+const READ_FAILURE = 'Impossible de charger les données bancaires.'
 const READ_ERROR_CODE = 'BANK_DATA_UNAVAILABLE'
 const SERVER_FUNCTION_ID = /id: "([a-f0-9]{64})",\s+name: "getBankDashboard"/
 const LISTENING_URL = /Listening on:\s+(http:\/\/127\.0\.0\.1:[0-9]+\/)/
@@ -50,7 +50,7 @@ async function waitForServer(process: ChildProcess) {
   throw new TypeError('The production server did not start.')
 }
 
-async function request(params: { path: string; login?: string; fetchSite?: string }) {
+async function request(params: { path: string; login?: string; fetchSite?: string; redirect?: RequestRedirect }) {
   const headers = new Headers({
     'Sec-Fetch-Site': params.fetchSite ?? 'same-origin',
     'x-tsr-serverfn': 'true',
@@ -58,7 +58,7 @@ async function request(params: { path: string; login?: string; fetchSite?: strin
   if (params.login !== undefined) {
     headers.set(LOGIN_HEADER, params.login)
   }
-  return fetch(new URL(params.path, baseUrl), { headers, signal: AbortSignal.timeout(TEST_TIMEOUT_MS) })
+  return fetch(new URL(params.path, baseUrl), { headers, redirect: params.redirect, signal: AbortSignal.timeout(TEST_TIMEOUT_MS) })
 }
 
 beforeAll(async () => {
@@ -102,13 +102,30 @@ describe('owner access on the production server', () => {
     }
   })
 
+  it('serves Mois at the root for the owner', async () => {
+    const response = await request({ path: '/', login: OWNER_LOGIN, redirect: 'manual' })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Location')).toBeNull()
+    const html = await response.text()
+    expect(html).toContain('<h1>Budget indisponible</h1>')
+    expect(html).not.toMatch(/ECONNREFUSED|unreachable_test|postgresql:\/\//)
+  })
+
+  it('redirects a legacy account bookmark to Comptes with its search', async () => {
+    const search = '?account=95b23108-9863-42d2-baa5-95e3d3dd0ed0&page=2'
+    const response = await request({ path: `/${search}`, login: OWNER_LOGIN, redirect: 'manual' })
+    expect(response.status).toBe(307)
+    expect(response.headers.get('Location')).toBe(`/comptes${search}`)
+  })
+
   it('serves the page and its stylesheet only to the owner', async () => {
-    const response = await request({ path: '/', login: OWNER_LOGIN.toUpperCase() })
+    const response = await request({ path: '/comptes', login: OWNER_LOGIN.toUpperCase() })
     expect(response.status).toBe(200)
     expect(response.headers.get('Referrer-Policy')).toBe('no-referrer')
     expect(response.headers.get('Cache-Control')).toBe('no-store')
-    expect(response.headers.get('Content-Security-Policy')).toContain("frame-ancestors 'none'")
+    expect(response.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'none'; img-src 'self' data: blob:")
     const html = await response.text()
+    expect(html).toContain('<html lang="fr" data-theme="light">')
     expect(html).toContain(PAGE_HEADING)
     expect(html).toContain(READ_FAILURE)
     expect(html).not.toMatch(/ECONNREFUSED|unreachable_test|postgresql:\/\//)

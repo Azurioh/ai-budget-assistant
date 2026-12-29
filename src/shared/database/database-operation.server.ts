@@ -1,4 +1,4 @@
-import { StorageError } from '@/features/bank-sync/application/ports/storage-error'
+import { StorageError } from '@/shared/database/storage-error'
 
 /** Replaces database failures before query details leave the adapter.
  * @param operation The database operation to execute.

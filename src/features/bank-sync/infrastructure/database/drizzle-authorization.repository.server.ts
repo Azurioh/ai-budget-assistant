@@ -1,9 +1,10 @@
-import { and, eq, gt, isNull, sql } from 'drizzle-orm'
+import { and, eq, gt, isNull } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
-import type { AuthorizationRepository } from '@/features/bank-sync/application/ports/authorization.repository'
-import { StorageError } from '@/features/bank-sync/application/ports/storage-error'
-import { accounts, authAttempts, connections, syncRuns } from '@/features/bank-sync/infrastructure/database/bank-sync-schema.server'
-import { databaseOperation } from '@/features/bank-sync/infrastructure/database/database-operation.server'
+import { hasConflictingIncomeLink } from '@/features/bank-sync/infrastructure/database/has-conflicting-income-link.server'
+import type { AuthorizationRepository, ConnectedAccount } from '@/features/bank-sync/application/ports/authorization.repository'
+import { StorageError } from '@/shared/database/storage-error'
+import { accounts, authAttempts, connections, syncRuns } from '@/shared/database/bank-sync-schema.server'
+import { databaseOperation } from '@/shared/database/database-operation.server'
 
 /** PostgreSQL adapter for one-time attempts and atomic connection updates. */
 export class DrizzleAuthorizationRepository implements AuthorizationRepository {
@@ -43,7 +44,7 @@ export class DrizzleAuthorizationRepository implements AuthorizationRepository {
 
       // Acquire account locks in the same order if callbacks overlap.
       const linked = session.accounts.toSorted((a, b) => a.identificationHash.localeCompare(b.identificationHash))
-      const connected = new Map<string, { accountId: string; connectionId: string }>()
+      const connected = new Map<string, ConnectedAccount>()
       for (const { kind, ...account } of linked) {
         const updated = {
           ...account,
@@ -51,21 +52,29 @@ export class DrizzleAuthorizationRepository implements AuthorizationRepository {
           kind: kind ?? requestedKind,
           needsFullHistory: true,
         }
-        const [saved] = await tx.insert(accounts).values(updated)
-          .onConflictDoUpdate({
-            target: accounts.identificationHash,
-            set: {
-              ...updated,
-              kind: sql`case when ${accounts.kindSetByOwner} then ${accounts.kind} else excluded.kind end`,
-            },
-          })
-          .returning({ id: accounts.id })
-        if (saved === undefined) {
-          throw new StorageError()
+        const [inserted] = await tx.insert(accounts).values(updated)
+          .onConflictDoNothing({ target: accounts.identificationHash }).returning({ id: accounts.id })
+        let accountId = inserted?.id
+        let kindPreservedForIncome = false
+        if (!accountId) {
+          const [current] = await tx.select({ id: accounts.id, kind: accounts.kind, setByOwner: accounts.kindSetByOwner })
+            .from(accounts).where(eq(accounts.identificationHash, account.identificationHash)).for('update')
+          if (!current) {
+            throw new StorageError()
+          }
+          accountId = current.id
+          kindPreservedForIncome = current.kind !== updated.kind
+            && await hasConflictingIncomeLink({ db: tx, accountId, kind: updated.kind })
+          await tx.update(accounts).set({
+            ...updated, kind: current.setByOwner || kindPreservedForIncome ? current.kind : updated.kind,
+          }).where(eq(accounts.id, accountId))
         }
         await tx.update(syncRuns).set({ status: 'interrupted', finishedAt: now })
-          .where(and(eq(syncRuns.accountId, saved.id), eq(syncRuns.status, 'running')))
-        connected.set(saved.id, { accountId: saved.id, connectionId: connection.id })
+          .where(and(eq(syncRuns.accountId, accountId), eq(syncRuns.status, 'running')))
+        connected.set(accountId, {
+          accountId, connectionId: connection.id,
+          ...(kindPreservedForIncome || connected.get(accountId)?.kindPreservedForIncome ? { kindPreservedForIncome: true } : {}),
+        })
       }
       const result = [...connected.values()]
       // Drizzle attempts the commit after this callback returns.

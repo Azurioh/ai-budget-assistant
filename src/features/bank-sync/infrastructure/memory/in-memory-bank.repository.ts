@@ -1,6 +1,7 @@
-import type { AccountKind, AuthorizationAttempt, AuthorizationRepository, ConnectedAccount } from '@/features/bank-sync/application/ports/authorization.repository'
+import type { AccountKind } from '@/shared/domain/account-kind'
+import type { AuthorizationAttempt, AuthorizationRepository, ConnectedAccount } from '@/features/bank-sync/application/ports/authorization.repository'
 import type { BankAccountAccess } from '@/features/bank-sync/application/ports/bank-client'
-import { StorageError } from '@/features/bank-sync/application/ports/storage-error'
+import { StorageError } from '@/shared/database/storage-error'
 import type { SyncErrorCode, SyncRepository, SyncRun, SyncStart } from '@/features/bank-sync/application/ports/sync.repository'
 import type { BankOperation, BookedOperation } from '@/features/bank-sync/domain/bank-operation'
 

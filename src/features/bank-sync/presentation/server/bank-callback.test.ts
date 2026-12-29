@@ -3,7 +3,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BankClient } from '@/features/bank-sync/application/ports/bank-client'
 import type { BankAccessCloser } from '@/features/bank-sync/application/ports/bank-access.repository'
-import { StorageError } from '@/features/bank-sync/application/ports/storage-error'
+import { StorageError } from '@/shared/database/storage-error'
 import { BankClientError } from '@/features/bank-sync/application/ports/bank-client-error'
 import type { BankOperationBatch } from '@/features/bank-sync/domain/bank-operation'
 import { DrizzleAuthorizationRepository } from '@/features/bank-sync/infrastructure/database/drizzle-authorization.repository.server'
@@ -84,12 +84,24 @@ describe('bank authorization callback', () => {
     expect([...fixture.repository.attempts.keys()]).toEqual([authorizationStateProvider.digest(state)])
     const response = await callback({ fixture, state })
     expect(response.status).toBe(303)
-    expect(response.headers.get('Location')).toBe('/')
+    expect(response.headers.get('Location')).toBe('/comptes')
     expect(response.headers.get('Cache-Control')).toBe('no-store')
     expect(fixture.bank.exchangeCode).toHaveBeenCalledWith({ code: CODE, userAgent: undefined })
     expect(fixture.bank.fetchTransactions).toHaveBeenCalledWith(expect.objectContaining({ strategy: 'longest' }))
     expect([...fixture.repository.runs.values()][0]?.status).toBe('running')
     history.resolve(EMPTY_BATCH)
+    await vi.waitFor(() => expect([...fixture.repository.runs.values()][0]?.status).toBe('succeeded'))
+  })
+
+  it('returns a safe notice when reconnecting preserves the kind for a linked income', async () => {
+    const fixture = setup()
+    const save = fixture.repository.saveAuthorization.bind(fixture.repository)
+    vi.spyOn(fixture.repository, 'saveAuthorization').mockImplementation(async (params) =>
+      (await save(params)).map((account) => ({ ...account, kindPreservedForIncome: true })))
+    const response = await callback({ fixture, state: await start(fixture) })
+    expect(response.status).toBe(303)
+    expect(response.headers.get('Location')).toBe('/comptes?typeConserve=1')
+    expect(fixture.accessCloser.closeSession).not.toHaveBeenCalled()
     await vi.waitFor(() => expect([...fixture.repository.runs.values()][0]?.status).toBe('succeeded'))
   })
 
@@ -100,7 +112,7 @@ describe('bank authorization callback', () => {
     for (const invalid of [undefined, 'unknown-state', state]) {
       const response = await callback({ fixture, state: invalid })
       expect(response.status).toBe(400)
-      await expect(response.text()).resolves.toContain('Code: INVALID_STATE')
+      await expect(response.text()).resolves.toContain('Cette demande de connexion a expiré ou a déjà été utilisée.')
     }
     expect(fixture.bank.exchangeCode).not.toHaveBeenCalled()
     expect(fixture.bank.fetchTransactions).not.toHaveBeenCalled()
@@ -112,8 +124,8 @@ describe('bank authorization callback', () => {
     const state = await start(fixture)
     const responses = await Promise.all([callback({ fixture, state }), callback({ fixture, state })])
     expect(responses.map(({ status }) => status)).toEqual([303, 400])
-    await expect(responses[1]?.text()).resolves.toContain('Code: INVALID_STATE')
-    await expect((await callback({ fixture, state })).text()).resolves.toContain('Code: INVALID_STATE')
+    await expect(responses[1]?.text()).resolves.toContain('Cette demande de connexion a expiré ou a déjà été utilisée.')
+    await expect((await callback({ fixture, state })).text()).resolves.toContain('Cette demande de connexion a expiré ou a déjà été utilisée.')
     expect(fixture.bank.exchangeCode).toHaveBeenCalledTimes(1)
     expect(fixture.repository.connections.size).toBe(1)
   })
@@ -125,12 +137,12 @@ describe('bank authorization callback', () => {
     expect(response.status).toBe(400)
     expect(response.headers.get('Content-Type')).toContain('text/html')
     const html = await response.text()
-    expect(html).toContain('Bank approval was cancelled or missing.')
-    expect(html).toContain('<a href="/">Return to the dashboard</a>')
-    expect(html).toContain('AUTHORIZATION_NOT_PROVIDED')
+    expect(html).toContain('L’autorisation bancaire est manquante ou a été annulée.')
+    expect(html).toContain('<a href="/comptes">Retour aux comptes</a>')
+    expect(html).toContain('<html lang="fr">')
     expect(html).not.toContain(LABEL)
     expect(html).not.toContain(state)
-    await expect((await callback({ fixture, state })).text()).resolves.toContain('Code: INVALID_STATE')
+    await expect((await callback({ fixture, state })).text()).resolves.toContain('Cette demande de connexion a expiré ou a déjà été utilisée.')
     expect(fixture.bank.exchangeCode).not.toHaveBeenCalled()
     expect(fixture.repository.connections.size).toBe(0)
   })
@@ -140,10 +152,10 @@ describe('bank authorization callback', () => {
     const fixture = setup()
     fixture.bank.exchangeCode.mockRejectedValueOnce(new BankClientError({ code: 'EXPIRED_AUTHORIZATION_CODE' }))
       .mockResolvedValueOnce({ ...FICTIONAL_SESSION, accounts: [] })
-    for (const code of ['EXPIRED_AUTHORIZATION_CODE', 'NO_ACCOUNTS_ADDED']) {
+    for (const message of ['L’autorisation bancaire a expiré', 'La banque n’a renvoyé aucun compte lié.']) {
       const state = await start(fixture)
-      await expect((await callback({ fixture, state })).text()).resolves.toContain(`Code: ${code}`)
-      await expect((await callback({ fixture, state })).text()).resolves.toContain('Code: INVALID_STATE')
+      await expect((await callback({ fixture, state })).text()).resolves.toContain(message)
+      await expect((await callback({ fixture, state })).text()).resolves.toContain('Cette demande de connexion a expiré ou a déjà été utilisée.')
     }
     expect(fixture.repository.connections.size).toBe(0)
     expect(fixture.bank.fetchTransactions).not.toHaveBeenCalled()
@@ -156,15 +168,15 @@ describe('bank authorization callback', () => {
     fixture.accessCloser.closeSession.mockRejectedValue(new BankClientError({ code: 'NETWORK_ERROR' }))
     const response = await callback({ fixture, state: await start(fixture) })
     expect(response.status).toBe(400)
-    expect(await response.text()).toContain('Revoke it from your bank or Enable Banking.')
+    expect(await response.text()).toContain('Révoquez-le auprès de votre banque ou dans Enable Banking.')
     expect(fixture.accessCloser.closeSession).toHaveBeenCalledExactlyOnceWith(FICTIONAL_SESSION.sessionId)
     expect(fixture.repository.connections.size).toBe(0)
   })
 
   it.each([
-    { code: 'NETWORK_ERROR', cause: new TypeError(LABEL) },
-    { code: 'REQUEST_TIMEOUT', cause: new DOMException(LABEL, 'TimeoutError') },
-  ])('warns about an open access when the session response stream fails ($code)', async ({ code, cause }) => {
+    { code: 'NETWORK_ERROR', message: 'Impossible de joindre la banque.', cause: new TypeError(LABEL) },
+    { code: 'REQUEST_TIMEOUT', message: 'Le délai de la demande a expiré.', cause: new DOMException(LABEL, 'TimeoutError') },
+  ])('warns about an open access when the session response stream fails ($code)', async ({ message, cause }) => {
     const logs = captureConsole()
     const fixture = setup()
     const body = new ReadableStream({ start(controller) { controller.error(cause) } })
@@ -179,10 +191,10 @@ describe('bank authorization callback', () => {
     const response = await callback({ fixture, state })
     expect(response.status).toBe(400)
     const html = await response.text()
-    expect(html).toContain(`Code: ${code}`)
-    expect(html).toContain('Bank access may still be open. Revoke it from your bank or Enable Banking.')
+    expect(html).toContain(message)
+    expect(html).toContain('L’accès bancaire peut encore être ouvert. Révoquez-le auprès de votre banque ou dans Enable Banking.')
     expect(html).not.toContain(LABEL)
-    await expect((await callback({ fixture, state })).text()).resolves.toContain('Code: INVALID_STATE')
+    await expect((await callback({ fixture, state })).text()).resolves.toContain('Cette demande de connexion a expiré ou a déjà été utilisée.')
     expect(request).toHaveBeenCalledTimes(1)
     expect(request.mock.calls[0]?.[1]?.method).toBe('POST')
     expect(new URL(String(request.mock.calls[0]?.[0])).pathname).toBe('/sessions')
@@ -202,10 +214,10 @@ describe('bank authorization callback', () => {
     expect(message).not.toContain(FICTIONAL_SESSION.sessionId)
     if (commitNotAttempted) {
       expect(fixture.accessCloser.closeSession).toHaveBeenCalledExactlyOnceWith(FICTIONAL_SESSION.sessionId)
-      expect(message).toContain('Code: DATABASE_ERROR')
+      expect(message).toContain('La base de données locale est inaccessible.')
     } else {
       expect(fixture.accessCloser.closeSession).not.toHaveBeenCalled()
-      expect(message).toContain('Revoke it from your bank or Enable Banking.')
+      expect(message).toContain('Révoquez-le auprès de votre banque ou dans Enable Banking.')
     }
     expect(fixture.bank.fetchTransactions).not.toHaveBeenCalled()
   })

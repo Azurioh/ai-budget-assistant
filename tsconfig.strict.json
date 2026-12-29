@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noUncheckedIndexedAccess": true
+  },
+  "include": [
+    "src/features/*/domain/**/*",
+    "src/features/*/application/**/*",
+    "src/features/*/infrastructure/**/*",
+    "src/features/*/presentation/server/**/*",
+    "src/shared/**/*",
+    "vite.config.ts",
+    "vitest.config.ts",
+    "vitest.db.config.ts"
+  ],
+  "exclude": []
+}

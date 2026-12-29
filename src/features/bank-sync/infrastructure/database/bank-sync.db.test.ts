@@ -5,11 +5,11 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { bankSyncErrorCode } from '@/features/bank-sync/application/bank-sync-error-code'
 import type { BankClient } from '@/features/bank-sync/application/ports/bank-client'
-import { StorageError } from '@/features/bank-sync/application/ports/storage-error'
+import { StorageError } from '@/shared/database/storage-error'
 import type { SyncStart } from '@/features/bank-sync/application/ports/sync.repository'
 import { syncBankAccount } from '@/features/bank-sync/application/sync-bank-account'
 import { deduplicateBooked, prepareBookedOperation } from '@/features/bank-sync/domain/deduplicate-booked.server'
-import { accounts, authAttempts, syncRuns, transactions } from '@/features/bank-sync/infrastructure/database/bank-sync-schema.server'
+import { accounts, authAttempts, syncRuns, transactions } from '@/shared/database/bank-sync-schema.server'
 import { DrizzleAuthorizationRepository } from '@/features/bank-sync/infrastructure/database/drizzle-authorization.repository.server'
 import { DrizzleBankDashboardRepository } from '@/features/bank-sync/infrastructure/database/drizzle-bank-dashboard.repository.server'
 import { DrizzleSyncRepository } from '@/features/bank-sync/infrastructure/database/drizzle-sync.repository.server'
@@ -199,7 +199,7 @@ it('preserves the corrected kind and booked rows on reconnect with a new bank UI
   const initial = requireRun(await sync.start(start))
   await expect(sync.succeed({ run: initial, now: SYNC_DATE, batch: BOOKED })).resolves.toMatchObject({ inserted: 1 })
   const dashboardRepository = new DrizzleBankDashboardRepository(db)
-  await expect(dashboardRepository.correctKind({ accountId, kind: 'professional' })).resolves.toBe(true)
+  await expect(dashboardRepository.correctKind({ accountId, kind: 'professional' })).resolves.toBe('updated')
   const uid = 'e3333333-3333-4333-8333-333333333333'
   const reconnected = await authorization.saveAuthorization({
     session: { ...session, accounts: [{ ...access, uid, kind: 'personal' }] },

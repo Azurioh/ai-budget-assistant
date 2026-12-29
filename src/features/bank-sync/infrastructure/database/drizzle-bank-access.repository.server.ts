@@ -1,8 +1,8 @@
 import { and, eq, gt, ne } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type { BankAccessRepository } from '@/features/bank-sync/application/ports/bank-access.repository'
-import { connections } from '@/features/bank-sync/infrastructure/database/bank-sync-schema.server'
-import { databaseOperation } from '@/features/bank-sync/infrastructure/database/database-operation.server'
+import { connections } from '@/shared/database/bank-sync-schema.server'
+import { databaseOperation } from '@/shared/database/database-operation.server'
 
 /** PostgreSQL adapter for bank access closure. */
 export class DrizzleBankAccessRepository implements BankAccessRepository {

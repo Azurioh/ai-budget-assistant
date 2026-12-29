@@ -1,33 +1,34 @@
-import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { z } from 'zod'
-import { BankDashboardPage } from '@/features/bank-sync/presentation/bank-dashboard-page'
-import { useBankDashboard } from '@/features/bank-sync/presentation/use-bank-dashboard'
-import { getBankDashboard } from '@/features/bank-sync/presentation/server/bank-sync.functions'
+import { useBudgetRead, readBudgetSnapshot } from '@/features/budget/presentation/use-budget-read'
+import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
+import { BudgetUnavailable } from '@/features/budget/presentation/budget-notices'
+import { BudgetScreen } from '@/features/budget/presentation/budget-screen'
+import { getMonthView } from '@/features/budget/presentation/server/month-view.functions'
 
-const dashboardSearch = z.object({
-  account: z.uuid().optional().catch(undefined),
-  page: z.int().positive().catch(1),
-})
+const LEGACY_ACCOUNT_SEARCH_PARAMS = ['account', 'page']
 
-/** Loads the protected dashboard and keeps the selected account and page in the URL. */
+/** Loads the owner's current month and the validated view preference. */
 export const Route = createFileRoute('/')({
-  validateSearch: dashboardSearch,
-  loaderDeps: ({ search }) => search,
-  loader: ({ deps }) => getBankDashboard({ data: deps }),
-  component: Home,
+  beforeLoad: ({ location }) => {
+    const search = new URLSearchParams(location.searchStr)
+    if (LEGACY_ACCOUNT_SEARCH_PARAMS.some((param) => search.has(param))) {
+      throw redirect({ href: `/comptes${location.searchStr}` })
+    }
+  },
+  loader: loadMonth,
+  component: Month,
 })
 
-function Home() {
+function Month() {
+  const { snapshot, unavailable } = useBudgetRead<NonNullable<Awaited<ReturnType<typeof loadMonth>>>>(Route.useLoaderData())
   const router = useRouter()
-  const result = Route.useLoaderData()
-  const query = Route.useSearch()
-  const navigate = Route.useNavigate()
-  const model = useBankDashboard({ result, refresh: router.invalidate })
-  return (
-    <BankDashboardPage
-      {...model}
-      query={query}
-      setQuery={(search) => { void navigate({ search, resetScroll: false }) }}
-    />
-  )
+  const refresh = () => router.invalidate({ filter: ({ routeId }) => routeId === Route.id, sync: true })
+  if (!snapshot) {
+    return <BudgetUnavailable refresh={refresh} />
+  }
+  return <BudgetScreen page="month" budget={snapshot.budget} initialView={snapshot.view} unavailable={unavailable} refresh={refresh} />
+}
+
+async function loadMonth() {
+  const [budget, view] = await Promise.all([readBudgetSnapshot(), getMonthView().catch(() => 'releve' as const)])
+  return budget ? { budget, view } : null
 }

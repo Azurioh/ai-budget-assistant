@@ -1,4 +1,5 @@
-import type { AccountKind, AuthorizationRepository } from '@/features/bank-sync/application/ports/authorization.repository'
+import type { AccountKind } from '@/shared/domain/account-kind'
+import type { AuthorizationRepository } from '@/features/bank-sync/application/ports/authorization.repository'
 import type { AuthorizationStateProvider } from '@/features/bank-sync/application/ports/authorization-state.provider'
 import type { BankClient } from '@/features/bank-sync/application/ports/bank-client'
 import { maskIbans } from '@/features/bank-sync/domain/mask-ibans'

@@ -1,8 +1,25 @@
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities) source(none);
+@import '@fontsource-variable/figtree';
+@source './components/liquid-glass';
+@custom-variant dark (&:where(html[data-theme='dark'], html[data-theme='dark'] *));
+
 :root {
   color-scheme: light;
-  font: 1rem / 1.5 system-ui, sans-serif;
-  color: #17241e;
-  background: #f5f7f5;
+  --bg: #eff3ec;
+  --wash-green: #d6e5dc;
+  --wash-gold: #e9eadf;
+  --glass-fill: #ffffffe0;
+  --glass-edge: #fff;
+  --glass-shadow: #18584114;
+  --ink: #0b1714;
+  --soft: #344b42;
+  --line: #cad8d1;
+  --panel: #fff;
+  --accent: #f3d250;
+  --on: #1a1705;
+  --mark: #17594a;
   --space-3: 3px;
   --space-5: 5px;
   --space-8: 8px;
@@ -10,24 +27,50 @@
   --space-21: 21px;
   --space-34: 34px;
   --space-55: 55px;
+  --space-89: 89px;
+  --space-144: 144px;
   --target-min: 44px;
-  --muted: #495e54;
-  --border: #a7b9af;
-  --accent: #205342;
+  background:
+    radial-gradient(ellipse at 10% 12%, var(--wash-green), transparent 60%),
+    radial-gradient(ellipse at 85% 24%, var(--wash-gold), transparent 58%),
+    var(--bg);
+  background-attachment: fixed;
+  color: var(--ink);
+  font: 1rem / 1.5 'Figtree Variable', system-ui, sans-serif;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b1714;
+  --wash-green: #182d26;
+  --wash-gold: #222923;
+  --glass-fill: #13241fea;
+  --glass-edge: #475b50;
+  --glass-shadow: #0003;
+  --ink: #f4f7f5;
+  --soft: #a9bdb7;
+  --line: #2a403a;
+  --panel: #13241f;
+  --mark: #8fd9bc;
 }
 
 *, *::before, *::after {
   box-sizing: border-box;
 }
 
-body {
-  margin: 0;
+button, input, select, textarea {
+  font-family: inherit;
 }
 
-main {
-  max-inline-size: 72rem;
+body {
+  margin: 0;
+  min-block-size: 100dvh;
+}
+
+.bank-page {
+  max-inline-size: 1141px;
   margin-inline: auto;
-  padding: var(--space-34) var(--space-13) var(--space-55);
+  padding: var(--space-21) var(--space-21) var(--space-55);
   overflow-wrap: anywhere;
 }
 
@@ -35,108 +78,162 @@ h1, h2, h3, p, dl, dd {
   margin: 0;
 }
 
+h1, h2 {
+  text-wrap: balance;
+}
+
 h1 {
-  font-size: clamp(2rem, 5vw, 3rem);
-  line-height: 1.15;
+  font-size: 2.125rem;
+  font-weight: 650;
+  letter-spacing: -.02em;
+  line-height: 1.1;
 }
 
 h2 {
-  font-size: 1.5rem;
+  font-size: 1.25rem;
+  font-weight: 650;
+  letter-spacing: -.01em;
+  line-height: 1.3;
 }
 
 h3 {
   font-size: 1.125rem;
+  font-weight: 650;
 }
 
 p + p {
   margin-block-start: var(--space-8);
 }
 
-.page-heading {
-  padding-block-end: var(--space-21);
-  border-block-end: 1px solid var(--border);
-  margin-block-end: var(--space-13);
-}
-
-.page-heading p, dt, .transaction-secondary, .transaction-date {
-  color: var(--muted);
-}
-
-.section {
-  display: grid;
-  gap: var(--space-13);
-  margin-block-start: var(--space-34);
-}
-
-.panel {
-  background: #fff;
-  border: 1px solid var(--border);
-  border-radius: var(--space-13);
-  padding: var(--space-13);
-}
-
-.accounts, .connect-actions, .kind-form, .facts {
-  display: grid;
-  gap: var(--space-8);
-}
-
-.accounts:empty {
+.page-status:empty {
   display: none;
 }
 
+.page-status > button {
+  margin-block-start: var(--space-13);
+}
+
+dt, .transaction-secondary, .transaction-date, .account > div:first-child > p {
+  color: var(--soft);
+}
+
+.section, .accounts, .connect-actions, .kind-form, .facts {
+  display: grid;
+  min-inline-size: 0;
+  align-content: start;
+  gap: var(--space-13);
+}
+
+.panel {
+  min-inline-size: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--space-21);
+  padding: var(--space-21);
+}
+
+.panel-main {
+  box-shadow: 0 var(--space-8) var(--space-34) var(--glass-shadow);
+}
+
+.panel > h2 {
+  font-size: 1.125rem;
+  margin-block-end: var(--space-13);
+  text-box: trim-both cap alphabetic;
+}
+
+.panel > h2:has(+ .amount-list) {
+  margin-block-end: var(--space-8);
+}
+
+.panel-main > h2 {
+  font-size: 1.25rem;
+}
+
+.section.panel > h2 {
+  margin-block-end: 0;
+}
+
 .accounts {
-  align-items: start;
+  gap: var(--space-21);
+}
+
+.accounts > .account + .account {
+  border-block-start: 1px solid var(--line);
+  padding-block-start: var(--space-21);
 }
 
 .account {
   min-inline-size: 0;
   display: grid;
   align-content: start;
-  gap: var(--space-13);
+  gap: var(--space-5);
 }
 
-.account > button {
+.account > .bank-action, .kind-form > .bank-action {
   justify-self: start;
 }
 
 label {
   display: grid;
   min-inline-size: 0;
-  gap: var(--space-3);
+  gap: var(--space-5);
+  font-weight: 550;
 }
 
-select, button {
+select, .bank-action {
   min-block-size: var(--target-min);
   min-inline-size: var(--target-min);
   max-inline-size: 100%;
-  border: 1px solid var(--accent);
-  border-radius: var(--space-8);
+  color: var(--ink);
+  font-family: inherit;
+}
+
+select {
   padding: var(--space-8) var(--space-13);
-  background: #fff;
-  color: inherit;
-  font: inherit;
+  background: var(--panel);
+  border: 1px solid var(--soft);
+  border-radius: var(--space-13);
+  font-size: 1rem;
 }
 
-button {
-  cursor: pointer;
-  font-weight: 600;
+.bank-action {
+  block-size: auto;
+  min-block-size: 48px;
+  padding-block: var(--space-8);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  text-align: center;
+  white-space: normal;
 }
 
-.primary {
+.bank-action.quiet {
+  background: transparent;
+}
+
+.bank-action.primary {
   background: var(--accent);
-  color: #fff;
+  border-color: var(--accent);
+  color: var(--on);
 }
 
 :focus-visible {
-  outline: 2px solid #286bb1;
+  outline: 3px solid var(--mark);
   outline-offset: var(--space-3);
 }
 
-button:disabled, select:disabled {
-  cursor: default;
-  border-color: var(--border);
-  background: #eef2ef;
-  color: var(--muted);
+.bank-action:focus-visible {
+  --tw-ring-color: transparent;
+}
+
+.bank-action:disabled, select:disabled {
+  color: var(--soft);
+  opacity: 1;
+}
+
+[data-glass-host][role="radiogroup"] > [role="radio"] {
+  min-block-size: var(--target-min);
+  min-inline-size: var(--target-min);
 }
 
 summary {
@@ -147,7 +244,7 @@ summary {
 }
 
 details {
-  border-block-start: 1px solid var(--border);
+  border-block-start: 1px solid var(--line);
 }
 
 .facts {
@@ -159,13 +256,26 @@ details {
   font-size: 0.875rem;
 }
 
+.facts dd, .transaction-value {
+  font-variant-numeric: tabular-nums;
+}
+
 .account-filter {
   max-inline-size: 24rem;
 }
 
+.bank-history > summary {
+  display: list-item;
+  align-content: center;
+}
+
+.bank-history[open] > summary {
+  margin-block-end: var(--space-13);
+}
+
 .transactions {
   margin: 0;
-  padding-block: 0;
+  padding: 0;
   list-style: none;
 }
 
@@ -173,11 +283,13 @@ details {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, auto);
   gap: var(--space-3) var(--space-13);
-  padding-block: var(--space-13);
+  padding-block: var(--space-8);
+  min-block-size: var(--space-55);
+  align-items: center;
 }
 
 .transactions li + li {
-  border-block-start: 1px solid var(--border);
+  border-block-start: 1px solid var(--line);
 }
 
 .transaction-date {
@@ -190,43 +302,954 @@ details {
 
 .transaction-value {
   text-align: end;
-  font-variant-numeric: tabular-nums;
 }
 
 .pagination {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-13);
+  gap: var(--space-8);
   flex-wrap: wrap;
 }
 
-@media (min-width: 48rem) {
-  main {
-    padding-inline: var(--space-34);
-  }
-
-  .panel {
-    padding-inline: var(--space-21);
-  }
-
-  .accounts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-13);
-  }
-
+@media (min-width: 1024px) {
   .connect-actions, .kind-form {
     display: flex;
     align-items: end;
     flex-wrap: wrap;
   }
+}
 
-  .transactions li {
-    grid-template-columns: 8rem minmax(0, 1fr) minmax(0, auto);
-    gap: var(--space-21);
+@media (prefers-reduced-motion: reduce) {
+  .bank-page *, .bank-page *::before, .bank-page *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+:root {
+  --chart-area: #f3d250b3;
+  --chart-line: #1f6b57;
+  --chart-pace: #4a5f58;
+  --budget-bottom: var(--space-144);
+  --tab-bar-accent: var(--mark);
+  --budget-error: #a3260f;
+}
+
+:root[data-theme="dark"] {
+  --chart-area: #1f6b57;
+  --chart-line: #f3d250;
+  --chart-pace: #9cc4ba;
+  --budget-error: #ffb4a2;
+}
+
+.section-tab-bar {
+  position: fixed;
+  z-index: 20;
+  inset-inline-start: 50%;
+  inset-block-end: calc(var(--space-13) + env(safe-area-inset-bottom));
+  translate: -50% 0;
+  max-inline-size: calc(100% - 2 * var(--space-13));
+}
+
+.section-tab-bar [role="tab"], .budget-switch [role="radio"] {
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+}
+
+.section-tab-bar [role="tab"] {
+  min-inline-size: var(--target-min);
+  min-block-size: var(--target-min);
+}
+
+.bank-page {
+  padding-block-end: var(--budget-bottom);
+}
+
+.budget-screen, .budget-page {
+  overflow-wrap: anywhere;
+}
+
+.budget-page {
+  max-inline-size: 1141px;
+  margin-inline: auto;
+  padding: var(--space-21) var(--space-21) var(--budget-bottom);
+}
+
+.budget-screen :focus-visible, .income-dialog :focus-visible {
+  outline: 3px solid var(--mark);
+  outline-offset: 3px;
+}
+
+.budget-primary {
+  min-block-size: 48px;
+  inline-size: 100%;
+  border: 0;
+  color: var(--on);
+  background: var(--accent);
+}
+
+.budget-action {
+  min-block-size: var(--target-min);
+  border: 0;
+}
+
+.budget-inline-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--target-min);
+  color: var(--mark);
+  text-underline-offset: .15em;
+}
+
+.budget-subtle, .budget-notices, .income-heading p,
+.amount-who small, .month-ledger small, .month-bar,
+.month-chart > p, .dialog-field small {
+  color: var(--soft);
+}
+
+.budget-notices:not(:empty) {
+  margin-block-start: var(--space-5);
+  font-size: .875rem;
+}
+
+.budget-subtle {
+  font-size: .875rem;
+}
+
+.section-note {
+  margin-block-end: var(--space-8);
+}
+
+.amount-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.amount-list > li + li {
+  border-block-start: 1px solid var(--line);
+}
+
+.amount-row, .income-report {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-5) var(--space-13);
+  inline-size: 100%;
+  min-block-size: 55px;
+  padding: var(--space-5) 0;
+  text-align: start;
+}
+
+/* Keep the calculation rows aligned if a note takes more than one line. */
+.month-breakdown .amount-list {
+  display: grid;
+  grid-auto-rows: 1fr;
+}
+
+.month-breakdown .amount-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  gap: var(--space-3) var(--space-13);
+  block-size: 100%;
+}
+
+.month-breakdown .amount-who {
+  display: contents;
+}
+
+.month-breakdown .amount-who small {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+.month-breakdown .amount-number {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+button.amount-row {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+button.amount-row:active {
+  opacity: .65;
+}
+
+.amount-who {
+  flex: 1 1 8em;
+  min-inline-size: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.amount-who b {
+  font-weight: 400;
+  line-height: 1.35;
+}
+
+.amount-who small, .month-ledger small {
+  font-size: .875rem;
+  line-height: 1.4;
+}
+
+.amount-number {
+  font-variant-numeric: tabular-nums;
+}
+
+.amount-row .amount-number, .income-report .amount-number {
+  margin-inline-start: auto;
+  text-align: end;
+  font-weight: 650;
+}
+
+.month-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-13);
+  font-size: .875rem;
+}
+
+.budget-switch [role="radio"] {
+  min-block-size: var(--target-min);
+}
+
+.month-ledger > details:first-of-type {
+  border-block-start: 0;
+}
+
+.month-ledger summary {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-13);
+  min-block-size: 55px;
+  padding-block: var(--space-5);
+  list-style: none;
+  cursor: pointer;
+}
+
+.month-ledger summary::-webkit-details-marker {
+  display: none;
+}
+
+.month-ledger summary .amount-number {
+  text-align: end;
+  display: grid;
+  font-weight: 550;
+}
+
+.month-ledger summary .amount-number small {
+  font-weight: 400;
+}
+
+.month-ledger summary svg {
+  align-self: start;
+  flex: 0 0 20px;
+  inline-size: 20px;
+  block-size: 20px;
+  color: var(--soft);
+}
+
+.month-ledger details[open] summary svg {
+  rotate: 180deg;
+}
+
+.month-ledger details .amount-list:not(:empty) {
+  padding-inline: var(--space-13);
+  margin-block-end: var(--space-13);
+}
+
+.month-total, .income-group h2 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-13);
+}
+
+.month-total {
+  border-block-start: 2px solid var(--line);
+  margin-block-start: var(--space-13);
+  padding-block: var(--space-13);
+  font-size: 1.1875rem;
+  font-weight: 650;
+}
+
+.budget-columns, .budget-column {
+  display: grid;
+  align-content: start;
+  align-items: start;
+  gap: var(--space-21);
+  min-inline-size: 0;
+}
+
+.contribution-payments {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.contribution-payments .amount-list > li + li {
+  border: 0;
+}
+
+a.amount-row {
+  color: inherit;
+  text-decoration: none;
+}
+
+a.amount-row .amount-who b {
+  color: var(--mark);
+  text-decoration: underline;
+  text-underline-offset: .15em;
+}
+
+.chart-plot {
+  position: relative;
+  block-size: 250px;
+  overflow: clip;
+}
+
+.chart-plot:focus-visible {
+  outline-offset: -3px;
+}
+
+.chart-plot svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+
+.chart-dot {
+  position: absolute;
+  inline-size: 14px;
+  block-size: 14px;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  background: var(--chart-line);
+  translate: -50% -50%;
+  pointer-events: none;
+}
+
+.chart-tick {
+  position: absolute;
+  font-size: .875rem;
+  pointer-events: none;
+}
+
+.chart-tick {
+  inset-block-start: 90%;
+  padding-inline: var(--space-21);
+  color: var(--soft);
+}
+
+.chart-today {
+  padding-inline: 0;
+  translate: -50% 0;
+  color: var(--ink);
+}
+
+.chart-end {
+  inset-inline-end: 0;
+}
+
+.chart-pace {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  font-size: .875rem;
+}
+
+.chart-pace::before {
+  content: '';
+  inline-size: 21px;
+  border-block-start: 2px dashed var(--chart-pace);
+}
+
+.budget-screen .budget-feedback {
+  position: fixed;
+  z-index: 21;
+  inset-inline-start: 50%;
+  inset-block-end: calc(var(--space-89) + env(safe-area-inset-bottom));
+  translate: -50% 0;
+  inline-size: max-content;
+  max-inline-size: calc(100% - 2 * var(--space-13));
+  padding: var(--space-8) var(--space-13);
+  border: 1px solid var(--line);
+  border-radius: 21px;
+  background: var(--panel);
+  box-shadow: 0 4px 20px #0002;
+}
+
+.budget-feedback-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-13);
+}
+
+.income-dialog {
+  color: var(--ink);
+  transition: opacity .2s ease-out, scale .2s ease-out;
+}
+
+.income-form, .income-form-fields {
+  display: grid;
+  gap: var(--space-13);
+}
+
+.income-form-fields {
+  margin: 0;
+  border: 0;
+  min-inline-size: 0;
+  max-block-size: min(52dvh, 500px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-5);
+}
+
+.dialog-field {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--space-5);
+  justify-items: start;
+}
+
+.dialog-field > span {
+  font-size: .875rem;
+  font-weight: 550;
+}
+
+.dialog-field input, .dialog-field select {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 48px;
+  padding-inline: var(--space-13);
+  border: 1px solid var(--soft);
+  border-radius: 13px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+}
+
+.dialog-field input[aria-invalid="true"] {
+  border-color: var(--budget-error);
+}
+
+.income-received {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-block-size: var(--target-min);
+}
+
+.income-received input {
+  inline-size: 20px;
+  block-size: 20px;
+}
+
+.income-error, .income-dialog .income-delete {
+  color: var(--budget-error);
+}
+
+.income-dialog-footer {
+  margin: 0;
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --budget-bottom: var(--space-34);
   }
 
-  .transaction-date {
-    grid-column: auto;
+  .budget-page, .bank-page {
+    padding: 0;
+  }
+
+  .budget-primary {
+    inline-size: auto;
+  }
+
+  .budget-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .charges-columns {
+    grid-template-areas: "fixed savings" "contributions savings";
+    grid-template-rows: min-content 1fr;
+  }
+
+  .charges-fixed { grid-area: fixed; }
+  .charges-savings { grid-area: savings; }
+  .charges-contributions { grid-area: contributions; }
+
+  .chart-plot {
+    block-size: 280px;
+  }
+
+  .budget-screen .budget-feedback, .bank-page .budget-feedback {
+    inset-block-end: var(--space-21);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .budget-screen *, .section-tab-bar *, .income-dialog, .income-dialog * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.charges-panel dt, .charges-sources {
+  color: var(--soft);
+}
+
+.charges-page .budget-block h2, .charges-panel dl > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-13);
+}
+
+.charges-panel {
+  display: grid;
+  gap: var(--space-21);
+  min-inline-size: 0;
+}
+
+.charges-panel dl {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.charges-panel dd {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.charges-activity {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.charges-panel [role="switch"] {
+  min-block-size: var(--target-min);
+  border: 0;
+  background: transparent;
+}
+
+.charges-panel [role="switch"] > canvas {
+  margin-block-start: var(--space-8);
+}
+
+.charges-panel [role="switch"] > span[aria-hidden="true"] {
+  inset-block: var(--space-8);
+}
+
+.charges-panel [role="switch"] + label {
+  min-block-size: var(--target-min);
+  justify-content: center;
+}
+
+.charges-panel [role="switch"] + label span {
+  color: var(--soft);
+}
+
+.charges-panel [role="switch"] + label span:first-child {
+  color: var(--ink);
+}
+
+.charges-slider {
+  min-inline-size: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  overflow: clip;
+  overflow-clip-margin: var(--space-13);
+}
+
+/* Let the vendor field fill the same column as the exact amount form. */
+.charges-slider > div {
+  max-inline-size: none;
+}
+
+.charges-slider [data-slot="slider-track"] {
+  min-block-size: var(--target-min);
+}
+
+.charges-slider [data-slot="slider-track"] > canvas {
+  /* The small canvas gives a 33px thumb. Stretch its vertical axis around
+     the 20px track centre to retain the 25px height and 12px rail. */
+  top: calc(50% - 20px) !important;
+  transform-origin: center 20px;
+  transform: scaleY(1.5);
+  filter: drop-shadow(0 1px 1px #0b171459);
+}
+
+.charges-slider [data-slot="slider-track"] > span[aria-hidden="true"] > span:first-child {
+  block-size: 12px !important;
+}
+
+.charges-slider [data-slot="slider-track"] > span[aria-hidden="true"] > span:last-child {
+  block-size: 25px !important;
+  border-color: #467165;
+  box-shadow: 0 1px 3px #0b171447;
+}
+
+.charges-slider label {
+  color: var(--ink);
+}
+
+.charges-sources {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.charges-sources a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--target-min);
+}
+
+.savings-exact {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.savings-exact > .budget-action {
+  justify-self: start;
+  min-block-size: 48px;
+}
+
+.amount-who small, .month-ledger small {
+  font-weight: 400;
+}
+
+@media (max-width: 599px) {
+  .month-ledger summary.sure-income-summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-13);
+    row-gap: var(--space-3);
+  }
+
+  .month-ledger summary.sure-income-summary {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .sure-income-summary .amount-who {
+    display: contents;
+  }
+
+  .sure-income-summary small {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+.bank-account-details > summary {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--target-min);
+  cursor: pointer;
+  color: var(--mark);
+  gap: var(--space-8);
+}
+
+.bank-account-details > summary::before {
+  content: '▸' / '';
+}
+
+.bank-account-details[open] > summary::before {
+  content: '▾' / '';
+}
+
+.current-balance h4 {
+  margin: 0;
+}
+
+.current-balance-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-5) var(--space-13);
+}
+
+.current-balance-note {
+  grid-column: 1 / -1;
+}
+
+.current-balance > div + div, .accounts-savings > button {
+  margin-block-start: var(--space-13);
+}
+
+.accounts-savings h2 {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-5) var(--space-13);
+}
+
+.account-questions {
+  border-block-end: 1px solid var(--line);
+  padding-block-end: var(--space-13);
+  scroll-margin-block-start: var(--space-21);
+}
+
+.account-question-actions, .operation-choices {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.account-question {
+  padding-block-end: var(--space-8);
+}
+
+.accounts-savings .budget-action,
+.account-question-actions > button, .operation-choices .budget-action {
+  white-space: normal;
+  block-size: auto;
+  padding-block: var(--space-8);
+}
+
+.accounts-dialog {
+  overflow-wrap: anywhere;
+}
+
+.accounts-dialog > button {
+  min-block-size: var(--target-min);
+  min-inline-size: var(--target-min);
+}
+
+.bank-page .budget-feedback {
+  position: fixed;
+  inset-inline: var(--space-13);
+  inset-block-end: calc(var(--space-89) + env(safe-area-inset-bottom));
+  z-index: 20;
+  max-inline-size: 500px;
+  margin-inline: auto;
+  padding: var(--space-13);
+  border: 1px solid var(--line);
+  border-radius: var(--space-21);
+  background: var(--panel);
+  box-shadow: 0 4px 20px #0002;
+}
+
+
+.app-shell {
+  max-inline-size: 1440px;
+  margin-inline: auto;
+}
+
+.app-content {
+  min-inline-size: 0;
+}
+
+.app-rail {
+  display: none;
+}
+
+.app-phone-theme {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--space-8) var(--space-21) 0;
+}
+
+.app-theme [role="group"], .budget-switch {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+}
+
+.app-theme [role="group"] {
+  border: 1px solid var(--line);
+  border-radius: var(--space-13);
+  background: var(--glass-fill);
+}
+
+.app-theme button {
+  min-block-size: var(--target-min);
+  border: 0;
+  border-radius: var(--space-13);
+  padding-inline: var(--space-13);
+  text-align: center;
+  background: transparent;
+  color: var(--ink);
+  font-size: .875rem;
+  cursor: pointer;
+}
+
+.app-theme button[aria-pressed="true"], .app-rail a[aria-current="page"] {
+  background: var(--mark);
+  color: var(--panel);
+}
+
+.app-theme :focus-visible, .app-rail :focus-visible {
+  outline: 3px solid var(--mark);
+  outline-offset: 3px;
+}
+
+@media (min-width: 1024px) {
+  :root {
+    scrollbar-gutter: stable;
+  }
+
+  .section-tab-bar, .app-phone-theme {
+    display: none;
+  }
+
+  .app-shell {
+    display: grid;
+    grid-template-columns: 184px minmax(0, 1fr);
+    gap: var(--space-34);
+    align-items: start;
+    padding: var(--space-34);
+  }
+
+  .app-rail {
+    position: sticky;
+    inset-block-start: var(--space-34);
+    display: grid;
+    gap: var(--space-21);
+    padding: var(--space-21) var(--space-13);
+    border-color: var(--glass-edge);
+    color: var(--ink);
+  }
+
+  .app-name {
+    font-size: 1.125rem;
+    font-weight: 650;
+    line-height: 1.2;
+  }
+
+  .app-rail nav {
+    display: grid;
+    gap: var(--space-5);
+  }
+
+  .app-rail a {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    min-block-size: var(--target-min);
+    border-radius: var(--space-13);
+    padding-inline: var(--space-8);
+    color: var(--ink);
+    text-decoration: none;
+    font-weight: 600;
+  }
+
+  .app-rail a span, .app-rail a svg {
+    display: block;
+    inline-size: var(--space-21);
+    block-size: var(--space-21);
+  }
+}
+
+.page-amount {
+  display: grid;
+  gap: var(--space-21);
+  margin-block-end: var(--space-34);
+}
+
+.page-amount-actions {
+  display: grid;
+  gap: var(--space-21);
+}
+
+.page-amount h1 {
+  font-size: 1.25rem;
+  font-weight: 650;
+}
+
+.page-amount-copy > .amount-number {
+  display: block;
+  margin-block: var(--space-5);
+  font-size: clamp(2.75rem, 11vw, 4.75rem);
+  line-height: 1.05;
+  letter-spacing: -.05em;
+}
+
+.page-amount-copy > p {
+  margin-block-start: var(--space-5);
+  color: var(--soft);
+}
+
+.budget-tasks {
+  margin-block-end: var(--space-21);
+  border-inline-start-color: var(--mark);
+}
+
+.budget-column > .budget-tasks {
+  margin-block-end: 0;
+}
+
+.budget-tasks .amount-list {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-13);
+}
+
+.budget-tasks .amount-list > li {
+  padding: 0;
+  border: 0;
+}
+
+.budget-tasks h2 {
+  color: var(--ink);
+}
+
+.chart-reading {
+  color: var(--soft);
+}
+
+.chart-reading .amount-number {
+  color: var(--ink);
+}
+
+.contribution-details {
+  margin-block-start: var(--space-13);
+}
+
+.contribution-details > summary {
+  color: var(--mark);
+}
+
+.contribution-details[open] > summary {
+  margin-block-end: var(--space-13);
+}
+
+.account-questions h3 {
+  color: var(--mark);
+}
+
+.bank-services {
+  margin-block-start: var(--space-21);
+}
+
+.page-status:not(:empty) {
+  margin-block-end: var(--space-21);
+}
+
+@media (min-width: 1024px) {
+  .page-amount {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: var(--space-34);
+    margin-block-end: var(--space-55);
+  }
+
+  .page-amount-actions {
+    justify-items: end;
+  }
+
+  .page-amount-copy > .amount-number {
+    font-size: clamp(2.75rem, 4.5vw, 4.75rem);
   }
 }

@@ -1,21 +1,21 @@
 import type { DashboardAccount } from '@/features/bank-sync/application/ports/bank-dashboard.repository'
-import { bankDate } from '@/features/bank-sync/presentation/bank-display'
+import { BANK_UNKNOWN, bankDate } from '@/features/bank-sync/presentation/bank-display'
 
-const PERCENT = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 1 })
+const PERCENT = new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: 1 })
 const ACCOUNT_TYPES: Readonly<Record<string, string>> = {
-  CACC: 'Current account',
-  CARD: 'Card account',
-  CASH: 'Cash account',
-  LOAN: 'Loan account',
-  SVGS: 'Savings account',
+  CACC: 'Compte courant',
+  CARD: 'Compte de carte',
+  CASH: 'Compte espèces',
+  LOAN: 'Compte de prêt',
+  SVGS: 'Compte d’épargne',
 }
 
 function share(params: { count: number; total: number }) {
-  return params.total ? `${PERCENT.format(params.count / params.total)} (${params.count}/${params.total})` : 'Not known yet'
+  return params.total ? `${PERCENT.format(params.count / params.total)} (${params.count}/${params.total})` : BANK_UNKNOWN
 }
 
 /** @param props The account and the observations derived from its operations.
- * @returns History depth, data coverage and card evidence.
+ * @returns Profondeur de l’historique, data coverage and card evidence.
  */
 export function BankAccountObservations({ account }: { account: DashboardAccount }) {
   const { observations, ignoredByStatus } = account
@@ -25,41 +25,41 @@ export function BankAccountObservations({ account }: { account: DashboardAccount
   const cardByCode = observations?.cardByCode ?? 0
   const cardByLabel = observations?.cardByLabel ?? 0
   const cards = cardByCode + cardByLabel
-  let historyDepth = observations?.historyDays == null ? 'Not known yet' : `${observations.historyDays} days`
+  let historyDepth = observations?.historyDays == null ? BANK_UNKNOWN : `${observations.historyDays} j`
   if (account.historyStatus === 'awaiting') {
-    historyDepth = 'Inconclusive until the first full sync succeeds. Retry a failed first sync promptly.'
+    historyDepth = 'Historique indéterminé avant la première synchronisation complète. Si elle a échoué, relancez-la rapidement.'
   } else if (account.historyStatus === 'inconclusive') {
-    historyDepth = 'Inconclusive. Reconnect this account to measure history depth.'
+    historyDepth = 'Historique indéterminé. Reconnectez ce compte pour mesurer sa durée.'
   }
-  let cardStatus = 'Not known yet'
+  let cardStatus = BANK_UNKNOWN
   if (total) {
     cardStatus = cards
-      ? `${cards} found · ${cardByCode} by bank code · ${cardByLabel} by label (guess)`
-      : 'None found (0)'
+      ? `${cards} trouvées · ${cardByCode} selon le code bancaire · ${cardByLabel} selon le libellé (estimation)`
+      : 'Aucune trouvée (0)'
   }
   return (
     <details>
       <summary>Observations</summary>
       <dl className="facts">
-        <div><dt>Oldest booked date</dt><dd>{bankDate(observations?.oldestBookedDate)}</dd></div>
-        <div><dt>Newest booked date</dt><dd>{bankDate(observations?.newestBookedDate)}</dd></div>
-        <div><dt>History depth</dt><dd>{historyDepth}</dd></div>
-        <div><dt>Booked</dt><dd>{booked}</dd></div>
-        <div><dt>Pending</dt><dd>{pending}</dd></div>
+        <div><dt>Première opération comptabilisée</dt><dd>{bankDate(observations?.oldestBookedDate)}</dd></div>
+        <div><dt>Dernière opération comptabilisée</dt><dd>{bankDate(observations?.newestBookedDate)}</dd></div>
+        <div><dt>Profondeur de l’historique</dt><dd>{historyDepth}</dd></div>
+        <div><dt>Comptabilisées</dt><dd>{booked}</dd></div>
+        <div><dt>En attente</dt><dd>{pending}</dd></div>
         <div>
-          <dt>Ignored in last successful sync</dt>
+          <dt>Ignorées lors de la dernière synchronisation réussie</dt>
           <dd>{ignoredByStatus
-            ? `Scheduled ${ignoredByStatus.SCHD} · Cancelled ${ignoredByStatus.CNCL} · Rejected ${ignoredByStatus.RJCT} · Other ${ignoredByStatus.OTHR}`
-            : 'Not known yet'}
+            ? `Prévues ${ignoredByStatus.SCHD} · Annulées ${ignoredByStatus.CNCL} · Rejetées ${ignoredByStatus.RJCT} · Autres ${ignoredByStatus.OTHR}`
+            : BANK_UNKNOWN}
           </dd>
         </div>
-        <div><dt>With a label</dt><dd>{share({ count: observations?.withLabel ?? 0, total })}</dd></div>
-        <div><dt>With a counterparty</dt><dd>{share({ count: observations?.withCounterparty ?? 0, total })}</dd></div>
-        <div><dt>With a bank reference</dt><dd>{share({ count: observations?.withReference ?? 0, total })}</dd></div>
-        <div><dt>Repeated bank references</dt><dd>{observations?.repeatedReferences ?? 0}</dd></div>
-        <div><dt>Card operations</dt><dd>{cardStatus}</dd></div>
-        <div><dt>Account type from bank</dt><dd>{ACCOUNT_TYPES[account.cashAccountType ?? ''] || account.product || 'Not known yet'}</dd></div>
-        <div><dt>Bank access expiry</dt><dd>{bankDate(account.validUntil)}</dd></div>
+        <div><dt>Avec un libellé</dt><dd>{share({ count: observations?.withLabel ?? 0, total })}</dd></div>
+        <div><dt>Avec une contrepartie</dt><dd>{share({ count: observations?.withCounterparty ?? 0, total })}</dd></div>
+        <div><dt>Avec une référence bancaire</dt><dd>{share({ count: observations?.withReference ?? 0, total })}</dd></div>
+        <div><dt>Références bancaires répétées</dt><dd>{observations?.repeatedReferences ?? 0}</dd></div>
+        <div><dt>Opérations par carte</dt><dd>{cardStatus}</dd></div>
+        <div><dt>Type de compte indiqué par la banque</dt><dd>{ACCOUNT_TYPES[account.cashAccountType ?? ''] || account.product || BANK_UNKNOWN}</dd></div>
+        <div><dt>Expiration de l’accès bancaire</dt><dd>{bankDate(account.validUntil)}</dd></div>
       </dl>
     </details>
   )

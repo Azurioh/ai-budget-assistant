@@ -1,5 +1,6 @@
-import type { FormEvent } from 'react'
-import type { AccountKind } from '@/features/bank-sync/application/ports/authorization.repository'
+import { BankActionButton } from '@/features/bank-sync/presentation/bank-action-button'
+import type { FormEvent, ReactNode } from 'react'
+import type { AccountKind } from '@/shared/domain/account-kind'
 import type { DashboardAccount, DashboardSyncRun } from '@/features/bank-sync/application/ports/bank-dashboard.repository'
 import { BankAccountObservations } from '@/features/bank-sync/presentation/bank-account-observations'
 import { bankErrorMessage } from '@/features/bank-sync/presentation/bank-dashboard-messages'
@@ -12,28 +13,28 @@ const KIND_FIELD = 'kind'
 
 function LastSync({ run }: { run: DashboardSyncRun | null }) {
   if (!run) {
-    return <p>Last sync: waiting for the first sync.</p>
+    return <p>En attente de la première synchronisation.</p>
   }
   if (run.status === 'running') {
-    return <p>Sync in progress…</p>
+    return <p>Synchronisation en cours…</p>
   }
   if (run.status === 'interrupted') {
-    return <p>The last sync was interrupted. Try again.</p>
+    return <p>La dernière synchronisation a été interrompue. Réessayez.</p>
   }
   if (run.status === 'failed') {
-    return <p>{bankErrorMessage({ code: run.errorCode, fallback: 'The last sync failed. Try again.' })}</p>
+    return <p>{bankErrorMessage({ code: run.errorCode, fallback: 'La dernière synchronisation a échoué. Réessayez.' })}</p>
   }
   return (
     <div>
-      <p>Last synced {bankDate(run.finishedAt)}.</p>
+      <p>Dernière synchronisation : {bankDate(run.finishedAt)}.</p>
       <dl className="facts sync-counts">
-        <div><dt>Added</dt><dd>{run.inserted}</dd></div>
-        <div><dt>Already known</dt><dd>{run.alreadyKnown}</dd></div>
-        <div><dt>Identical reference repeats kept</dt><dd>{run.repeatedInFetch}</dd></div>
-        <div><dt>Pending</dt><dd>{run.pending}</dd></div>
-        <div><dt>Unreadable</dt><dd>{run.unreadable}</dd></div>
-        <div><dt>Received</dt><dd>{run.received}</dd></div>
-        <div><dt>Pages read</dt><dd>{run.pages}</dd></div>
+        <div><dt>Ajoutées</dt><dd>{run.inserted}</dd></div>
+        <div><dt>Déjà connues</dt><dd>{run.alreadyKnown}</dd></div>
+        <div><dt>Doublons de référence conservés</dt><dd>{run.repeatedInFetch}</dd></div>
+        <div><dt>En attente</dt><dd>{run.pending}</dd></div>
+        <div><dt>Illisibles</dt><dd>{run.unreadable}</dd></div>
+        <div><dt>Reçues</dt><dd>{run.received}</dd></div>
+        <div><dt>Pages lues</dt><dd>{run.pages}</dd></div>
       </dl>
     </div>
   )
@@ -42,11 +43,12 @@ function LastSync({ run }: { run: DashboardSyncRun | null }) {
 /** @param props The account, mutation state and owner actions.
  * @returns Account identity, sync result, kind correction and observations.
  */
-export function BankAccountCard(props: {
+export function BankAccountDetails(props: {
   account: DashboardAccount
   busy: boolean
   saving: boolean
   syncing: boolean
+  historicalLinks?: ReactNode
   notice?: string
   connect: (kind: AccountKind) => void
   sync: (id: string) => void
@@ -56,7 +58,8 @@ export function BankAccountCard(props: {
   const syncing = props.syncing || account.lastRun?.status === 'running'
   const reconnect = !account.accessActive || RECONNECT_CODES.has(account.lastRun?.errorCode ?? '')
   const failed = account.lastRun?.status === 'failed' || account.lastRun?.status === 'interrupted'
-  const syncLabel = failed ? 'Retry sync' : 'Sync account'
+  const showDetails = reconnect || failed || syncing || props.notice !== undefined
+  const syncLabel = failed ? 'Relancer la synchronisation' : 'Synchroniser le compte'
 
   function saveKind(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -67,30 +70,31 @@ export function BankAccountCard(props: {
   }
 
   return (
-    <article className="panel account">
-      <div>
-        <h3>{bankAccountName(account)}</h3>
-        <p>Access expires {bankDate(account.validUntil)}.</p>
-        {account.sharedConnection && <p>Shares a bank connection with another account.</p>}
-      </div>
-      <form className="kind-form" onSubmit={saveKind}>
-        <label>
-          Account kind{account.kindSetByOwner ? ' (owner set)' : ''}
-          <select key={account.kind} name={KIND_FIELD} defaultValue={account.kind} disabled={props.busy}>
-            <option value="personal">Personal</option>
-            <option value="professional">Professional</option>
-          </select>
-        </label>
-        <button type="submit" disabled={props.busy}>{props.saving ? 'Saving kind…' : 'Save kind'}</button>
-      </form>
-      <div role="status">
-        <LastSync run={account.lastRun} />
-        {props.notice && <p>{props.notice}</p>}
-      </div>
-      {reconnect
-        ? <button type="button" disabled={props.busy || syncing} onClick={() => props.connect(account.kind)}>Reconnect account</button>
-        : <button type="button" disabled={props.busy || syncing} onClick={() => props.sync(account.id)}>{syncing ? 'Syncing…' : syncLabel}</button>}
-      <BankAccountObservations account={account} />
-    </article>
+      <details className="bank-account-details" open={showDetails || undefined}>
+        <summary>{bankAccountName(account)}</summary>
+        <div className="section">
+          <p>Expiration de l’accès : {bankDate(account.validUntil)}</p>
+          {account.sharedConnection && <p>La connexion bancaire est partagée avec un autre compte.</p>}
+          <form method="post" className="kind-form" onSubmit={saveKind}>
+            <label>
+              Type de compte{account.kindSetByOwner ? ' (modifié manuellement)' : ''}
+              <select key={account.kind} name={KIND_FIELD} defaultValue={account.kind} disabled={props.busy}>
+                <option value="personal">Personnel</option>
+                <option value="professional">Professionnel</option>
+              </select>
+            </label>
+            <BankActionButton type="submit" disabled={props.busy}>{props.saving ? 'Enregistrement…' : 'Enregistrer le type'}</BankActionButton>
+          </form>
+          {props.historicalLinks}
+          <div role="status">
+            <LastSync run={account.lastRun} />
+            {props.notice && <p>{props.notice}</p>}
+          </div>
+          {reconnect
+            ? <BankActionButton type="button" disabled={props.busy || syncing} onClick={() => props.connect(account.kind)}>Reconnecter le compte</BankActionButton>
+            : <BankActionButton type="button" disabled={props.busy || syncing} onClick={() => props.sync(account.id)}>{syncing ? 'Synchronisation…' : syncLabel}</BankActionButton>}
+          <BankAccountObservations account={account} />
+        </div>
+      </details>
   )
 }
