@@ -251,7 +251,7 @@ test('blocks a repeated pointer answer after a stale refusal refreshes to anothe
   await expect(questions.getByText('2 sur 2')).toBeVisible()
   await setMonotonicTime({ page, milliseconds: 1500 })
   await answer.click({ position })
-  await expect(questions.getByRole('heading', { name: 'Tout est classé' })).toBeFocused()
+  await expect(page.getByRole('heading', { name: 'Tout est classé', exact: true })).toBeFocused()
   const { rows } = await app.pool.query('SELECT transaction_id, treatment FROM operation_corrections')
   expect(rows).toEqual(expect.arrayContaining([
     { transaction_id: firstId, treatment: 'own-account' },
