@@ -16,10 +16,11 @@ type Gesture = { pointerId: number } | { key: string }
 type ExactAmount = { text: string; version: BudgetVersion }
 type Refusal = { cents: number; version: BudgetVersion; phase: 'refreshing' | 'review' }
 
-/** @param props Current totals and the settings write action.
+/** @param props Current totals, the settings write action and responsive layout readiness.
  * @returns Planned savings with a release-to-save slider and an exact amount field.
  */
-export function PlannedSavings({ calculation, version, model }: {
+export function PlannedSavings({ calculation, version, model, layoutReady }: {
+  layoutReady: boolean
   version: BudgetVersion
   calculation: BudgetDisplay['calculation']
   model: Pick<ReturnType<typeof useChargeActions>, 'pending' | 'unavailable' | 'saveSettings'>
@@ -33,7 +34,7 @@ export function PlannedSavings({ calculation, version, model }: {
   const latest = useRef<number | null>(null)
   const gesture = useRef<(Gesture & { version: BudgetVersion }) | null>(null)
   const errorId = useId()
-  const disabled = model.pending || model.unavailable
+  const disabled = !layoutReady || model.pending || model.unavailable
   const blocked = disabled || refusal !== null
 
   // Resolve the submitted amount on the first usable refresh. Later reads cannot dismiss a review.

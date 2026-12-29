@@ -56,7 +56,7 @@ export function ChargesPage({ budget, refresh, unavailable = false }: {
     </section>
   )
   const contributions = <div key="contributions" className="charges-contributions"><ContributionSettings budget={budget} model={model} /></div>
-  const savings = <div key="savings" className="charges-savings"><PlannedSavings calculation={calculation} version={budget.version} model={model} /></div>
+  const savings = <div key="savings" className="charges-savings"><PlannedSavings calculation={calculation} version={budget.version} model={model} layoutReady={laptop !== null} /></div>
   return (
     <main className="budget-screen budget-page charges-page" ref={screen} tabIndex={-1}>
       {!editing && readNotice}

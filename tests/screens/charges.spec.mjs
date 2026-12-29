@@ -86,9 +86,21 @@ test('adds a charge, names both accounts in debit options and blocks dirty link 
 
 test('keeps a refused savings amount until the current amount is explicitly confirmed', async ({ page, app }) => {
   await seedMonth(app.pool)
-  await page.goto('/charges')
+  const scripts = '**/*.js'
+  const { promise: layoutMayHydrate, resolve: hydrate } = Promise.withResolvers()
+  await page.route(scripts, async (route) => {
+    await layoutMayHydrate
+    await route.continue()
+  })
+  await page.goto('/charges', { waitUntil: 'commit' })
   const exact = page.getByLabel('Montant exact en euros')
   const save = page.locator('.savings-exact').getByRole('button', { name: 'Enregistrer', exact: true })
+  try {
+    await expect(exact).toBeDisabled()
+    await expect(save).toBeDisabled()
+  } finally {
+    hydrate()
+  }
   await exact.fill('300,00')
   await app.pool.query('UPDATE budget_months SET planned_savings_cents = 3000')
   await app.pool.query('INSERT INTO budget_revisions (revision) VALUES (1)')

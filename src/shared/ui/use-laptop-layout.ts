@@ -13,10 +13,10 @@ function matchesLaptop() {
 }
 
 function serverLayout() {
-  return false
+  return null
 }
 
-/** @returns Whether to lay out and order panels in laptop columns. */
+/** @returns Whether to use laptop columns, or null until the client layout is known. */
 export function useLaptopLayout() {
   return useSyncExternalStore(subscribe, matchesLaptop, serverLayout)
 }
