@@ -11,7 +11,6 @@ type Answer = NonNullable<BudgetDisplay['questions'][number]['suggestion']>
 const EXPENSE = { treatment: 'spending', savingsAccountId: null } satisfies Answer
 const OWN_ACCOUNT = { treatment: 'own-account', savingsAccountId: null } satisfies Answer
 const REPEAT_POINTER_MS = 500
-const REPEAT_POINTER_RADIUS = 13
 const QUESTION_DESCRIPTION = 'account-questions-progress account-questions-transfer account-questions-account'
 
 /** @param command The existing inverse command behind the accounts undo action.
@@ -35,7 +34,7 @@ export function operationUndoId(command: BudgetCommand | null | undefined) {
 export function AccountClassifyCard({ budget, model }: { budget: BudgetDisplay; model: Model }) {
   const heading = useRef<HTMLHeadingElement>(null)
   const saving = useRef(false)
-  const previousTap = useRef<{ x: number; y: number; until: number } | null>(null)
+  const pointerReadyAt = useRef(0)
   const [focus, setFocus] = useState<HTMLButtonElement | 'heading' | null>(null)
   const [seen, setSeen] = useState(() => new Set(budget.questions.map(({ transactionId }) => transactionId)))
   const unseen = budget.questions.filter(({ transactionId }) => !seen.has(transactionId))
@@ -43,6 +42,8 @@ export function AccountClassifyCard({ budget, model }: { budget: BudgetDisplay; 
     setSeen(new Set([...seen, ...unseen.map(({ transactionId }) => transactionId)]))
   }
   const question = budget.questions[0]
+  const questionId = question?.transactionId
+  const previousQuestion = useRef(questionId)
   const operation = question && budget.operations.find(({ id }) => id === question.transactionId)
   const total = seen.size + unseen.length
   const completed = total - budget.questions.length
@@ -53,33 +54,36 @@ export function AccountClassifyCard({ budget, model }: { budget: BudgetDisplay; 
   const disabled = model.unavailable || model.pending || model.syncing !== null
 
   useLayoutEffect(() => {
+    if (!disabled && previousQuestion.current !== questionId) {
+      previousQuestion.current = questionId
+      pointerReadyAt.current = realDateProvider.monotonicMs() + REPEAT_POINTER_MS
+    }
+  }, [disabled, questionId])
+
+  useLayoutEffect(() => {
     if (focus && !model.pending) {
+      if (focus !== 'heading') {
+        pointerReadyAt.current = 0
+      }
       const target = focus !== 'heading' && focus.isConnected && !focus.disabled ? focus : heading.current
       target?.focus({ preventScroll: true })
       setFocus(null)
     }
   }, [focus, model.pending])
 
-  function repeatsTap(event: MouseEvent<HTMLButtonElement>) {
-    const tap = previousTap.current
-    return event.detail > 0 && tap !== null && realDateProvider.monotonicMs() < tap.until
-      && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) <= REPEAT_POINTER_RADIUS
+  function pointerTooSoon(event: MouseEvent<HTMLButtonElement>) {
+    return event.detail > 0 && realDateProvider.monotonicMs() < pointerReadyAt.current
   }
 
   async function saveAnswer({ event, action, undo }: {
     event: MouseEvent<HTMLButtonElement>; action: () => Promise<boolean> | boolean; undo?: boolean
   }) {
-    if (disabled || saving.current || (!undo && repeatsTap(event))) {
+    if (disabled || saving.current || (!undo && pointerTooSoon(event))) {
       return
     }
     const trigger = event.currentTarget
-    const tap = event.detail > 0 ? { x: event.clientX, y: event.clientY } : null
     saving.current = true
     const saved = await action()
-    // Measure the repeat window from settlement, including slow writes.
-    if (tap) {
-      previousTap.current = { ...tap, until: realDateProvider.monotonicMs() + REPEAT_POINTER_MS }
-    }
     saving.current = false
     setFocus(saved ? 'heading' : trigger)
   }
@@ -115,7 +119,7 @@ export function AccountClassifyCard({ budget, model }: { budget: BudgetDisplay; 
             onClick={(event) => { answer({ event, correction: EXPENSE }) }}>Une dépense</button>
           <button type="button" className="account-operation-button" disabled={disabled}
             onClick={(event) => {
-              if (!disabled && !saving.current && !repeatsTap(event)) {
+              if (!disabled && !saving.current && !pointerTooSoon(event)) {
                 model.open({ event, target: { type: 'operation', id: operation.id }, focusAfterSave: () => heading.current })
               }
             }}>De l’épargne</button>

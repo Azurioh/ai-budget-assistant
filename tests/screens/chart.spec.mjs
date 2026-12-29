@@ -154,8 +154,18 @@ for (const withIncome of [true, false]) {
       await expect(bubble).toContainText(/Excédent de remboursements : 1\s000,00\s€/)
     }
     await expect.poll(() => slider.evaluate(layoutProblems)).toEqual([])
-    // A taller bubble must also move the curve below it.
-    await bubble.evaluate((element) => { element.style.lineHeight = '4' })
+    const curve = slider.locator('.chart-actual-line')
+    const ticks = slider.locator('.chart-euro-tick line')
+    const refundPath = await curve.getAttribute('d')
+    const tickPositions = await ticks.evaluateAll((lines) => lines.map((line) => line.getAttribute('y1')))
+    await slider.press('ArrowLeft')
+    await expect(bubble).toContainText(/dépensés/)
+    await expect(curve).toHaveAttribute('d', refundPath)
+    expect(await ticks.evaluateAll((lines) => lines.map((line) => line.getAttribute('y1')))).toEqual(tickPositions)
+    await slider.press('End')
+    await expect(curve).toHaveAttribute('d', refundPath)
+    // Measure again when the bubble text grows, including the days that are hidden.
+    await page.addStyleTag({ content: '.chart-tip, .chart-tip-measuring { line-height: 4; }' })
     await expect.poll(() => slider.evaluate(layoutProblems)).toEqual([])
   })
 }

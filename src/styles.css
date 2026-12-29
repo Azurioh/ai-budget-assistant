@@ -713,7 +713,7 @@ a.amount-row .amount-who b {
   stroke-width: 3;
 }
 
-.chart-tip {
+.chart-tip, .chart-tip-measuring {
   position: absolute;
   inset-block-start: 0;
   max-inline-size: 100%;
@@ -726,7 +726,11 @@ a.amount-row .amount-who b {
   line-height: 1.4;
 }
 
-.chart-tip strong {
+.chart-tip-measuring {
+  visibility: hidden;
+}
+
+.chart-tip strong, .chart-tip-measuring strong {
   display: block;
   font-size: 1rem;
 }

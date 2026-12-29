@@ -38,7 +38,7 @@ function ChartContents({ budget }: { budget: BudgetDisplay }) {
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [tipHeight, setTipHeight] = useState(0)
   const plotRef = useRef<HTMLDivElement>(null)
-  const tipRef = useRef<HTMLDivElement>(null)
+  const tipsRef = useRef<HTMLDivElement>(null)
   const tipVisible = picked !== null
 
   useEffect(() => {
@@ -55,52 +55,59 @@ function ChartContents({ budget }: { budget: BudgetDisplay }) {
   }, [])
 
   useLayoutEffect(() => {
-    const tip = tipRef.current
-    if (!tipVisible || !tip) {
+    const tips = tipsRef.current
+    if (!tips) {
       return
     }
-    const measure = () => { setTipHeight(Math.ceil(tip.getBoundingClientRect().height)) }
+    // Hidden bubbles share the visible bubble's layout so selecting a day never changes the scale.
+    const bubbles = Array.from(tips.children)
+    const measure = () => {
+      const tallest = Math.max(...bubbles.map((bubble) => bubble.getBoundingClientRect().height))
+      setTipHeight(Math.ceil(tallest))
+    }
     measure()
     const observer = new ResizeObserver(measure)
-    observer.observe(tip)
+    for (const bubble of bubbles) {
+      observer.observe(bubble)
+    }
     return () => observer.disconnect()
-  }, [tipVisible])
+  }, [today])
 
   const showSpending = sureCents === 0
   const ideal = showSpending || remainingCents < 0 ? null : curve[today].evenPaceCents
   const current = displayedValue({ showSpending, startCents, balanceCents: remainingCents })
   const day = Math.min(picked ?? today, today)
-  const point = curve[day]
-  const selectedBalanceCents = point.balanceCents ?? remainingCents
-  const value = displayedValue({ showSpending, startCents, balanceCents: selectedBalanceCents })
-  const date = dayLabel(shiftDay({ date: settings.month, days: day - FIRST_DAY }))
-  const amountText = showSpending ? `Déjà dépensé ${euros(value)}` : `Il restait ${euros(value)}`
-  const spendingText = point.spendingCents < 0
-    ? `Ce jour-là : ${euros(-point.spendingCents)} remboursés nets`
-    : `Ce jour-là : ${euros(point.spendingCents)} dépensés`
-  const paceText = ideal !== null && point.evenPaceCents !== null
-    ? `. Rythme régulier : ${euros(point.evenPaceCents)}` : ''
   const verdict = paceVerdict({ showSpending, current, ideal, today })
   const seriesLabel = showSpending ? 'Total dépensé' : 'Ce qu’il te reste'
   const monthStart = dayLabel(settings.month)
   const refundSurplus = showSpending ? surplusText(spendingCents) : null
-  const daySurplus = showSpending ? surplusText(startCents - selectedBalanceCents) : null
   const monthDays = curve.length - 1
   const elapsed = curve.slice(0, today + 1)
   const values = elapsed.map(({ balanceCents }) =>
     displayedValue({ showSpending, startCents, balanceCents: balanceCents ?? remainingCents }))
-  const minimumTop = tipVisible ? tipHeight + TIP_GAP : 0
-  const minimumHeight = tipVisible ? minimumTop + PLOT_SPACE_BELOW_TIP : undefined
-  const height = Math.max(size.height, minimumHeight ?? 0)
+  const tips = elapsed.slice(FIRST_DAY).map((point, index) => {
+    const tipDay = index + FIRST_DAY
+    const date = dayLabel(shiftDay({ date: settings.month, days: index }))
+    const amountText = showSpending ? `Déjà dépensé ${euros(values[tipDay])}` : `Il restait ${euros(values[tipDay])}`
+    const spendingText = point.spendingCents < 0
+      ? `Ce jour-là : ${euros(-point.spendingCents)} remboursés nets`
+      : `Ce jour-là : ${euros(point.spendingCents)} dépensés`
+    const netSpending = startCents - (point.balanceCents ?? remainingCents)
+    return { tipDay, date, amountText, spendingText, netSpending }
+  })
+  const { date, amountText, spendingText, netSpending } = tips[day - FIRST_DAY]
+  const pointPace = curve[day].evenPaceCents
+  const paceText = ideal !== null && pointPace !== null ? `. Rythme régulier : ${euros(pointPace)}` : ''
+  const daySurplus = showSpending ? surplusText(netSpending) : null
+  const minimumTop = tipHeight + TIP_GAP
+  const minimumHeight = minimumTop + PLOT_SPACE_BELOW_TIP
+  const height = Math.max(size.height, minimumHeight)
   const geometry = chartGeometry({ width: size.width, height, monthDays, values, minimumTop })
   const { x, y, left, right, top, floor, axisGap, ticks, dateTicks } = geometry
   const month = MONTH_FORMAT.format(dateFromIso(settings.month))
   const path = monotonePath(values.map((cents, index) => ({ x: x(index), y: y(cents) })))
   const baseline = y(0)
   const wide = size.width >= DESKTOP_PLOT_WIDTH
-  const leftHalf = x(day) <= size.width / 2
-  const tipInset = wide ? (leftHalf ? x(day) : size.width - x(day)) + TIP_GAP : 0
-  const tipPosition = leftHalf ? { left: tipInset } : { right: tipInset }
   const todayX = x(today)
   const labelFitsLeft = todayX >= left + PLOT_LABEL_SPACE
 
@@ -154,16 +161,24 @@ function ChartContents({ budget }: { budget: BudgetDisplay }) {
           <path className="chart-actual-line" d={path} />
           <line className="chart-today-line" x1={todayX} x2={todayX} y1={top} y2={floor} />
           {day !== today && <line className="chart-picked-line" x1={x(day)} x2={x(day)} y1={top} y2={floor} />}
-          <circle className="chart-dot" cx={x(day)} cy={y(value)} r={MARKER_RADIUS} />
+          <circle className="chart-dot" cx={x(day)} cy={y(values[day])} r={MARKER_RADIUS} />
           {picked === null && <text className="chart-today-label" y={top - TIP_GAP}
             x={todayX + (labelFitsLeft ? -MARKER_GAP : MARKER_GAP)} textAnchor={labelFitsLeft ? 'end' : 'start'}>Aujourd’hui</text>}
         </svg>}
-        {tipVisible && <div ref={tipRef} className="chart-tip" aria-hidden="true" style={tipPosition}>
-          {date}
-          <strong>{amountText}</strong>
-          {spendingText}
-          {daySurplus && <div>Excédent de remboursements : {euros(selectedBalanceCents - startCents)}</div>}
-        </div>}
+        <div ref={tipsRef} aria-hidden="true">
+          {tips.map((tip) => {
+            const tipX = x(tip.tipDay)
+            const leftHalf = tipX <= size.width / 2
+            const tipInset = wide ? (leftHalf ? tipX : size.width - tipX) + TIP_GAP : 0
+            const position = leftHalf ? { left: tipInset } : { right: tipInset }
+            return <div key={tip.tipDay} className={tipVisible && tip.tipDay === day ? 'chart-tip' : 'chart-tip-measuring'} style={position}>
+              {tip.date}
+              <strong>{tip.amountText}</strong>
+              {tip.spendingText}
+              {showSpending && tip.netSpending < 0 && <div>Excédent de remboursements : {euros(-tip.netSpending)}</div>}
+            </div>
+          })}
+        </div>
       </div>
       <div className="chart-legend" aria-hidden="true">
         <span className="chart-series">{seriesLabel}</span>

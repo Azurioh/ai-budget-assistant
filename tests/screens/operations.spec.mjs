@@ -130,6 +130,7 @@ test('asks one transfer at a time and undoes the last answer without resetting t
   await expect(questions.locator('.account-classify-transfer')).toHaveText(initialDescription, { useInnerText: true })
   await expect(heading).toHaveAccessibleDescription(new RegExp(`1 sur 2.*${TRANSFER_LABEL}.*120,00.*${firstIsPro ? 'Compte pro' : 'Compte perso'}`))
   await expect(list.getByText('Page 2 sur 5')).toBeVisible()
+  await setMonotonicTime({ page, milliseconds: 1500 })
   await questions.getByRole('button', { name: 'Une dépense', exact: true }).click()
   await expect(questions.getByText('2 sur 2')).toBeVisible()
   await questions.getByRole('button', { name: 'Entre mes comptes', exact: true }).press('Enter')
@@ -144,6 +145,7 @@ for (const timing of ['immediate', 'delayed', 'failed']) {
     await page.waitForLoadState('networkidle')
     const questions = page.getByRole('region', { name: 'À classer' })
     const answer = questions.getByRole('button', { name: 'Une dépense', exact: true })
+    const otherAnswer = questions.getByRole('button', { name: 'Entre mes comptes', exact: true })
     const account = await questions.locator('#account-questions-account').innerText()
     const firstId = account.includes('Compte pro') ? proTransfer : persoTransfer
     const release = Promise.withResolvers()
@@ -162,16 +164,14 @@ for (const timing of ['immediate', 'delayed', 'failed']) {
       await route.continue()
     })
     await setMonotonicTime({ page, milliseconds: 1000 })
-    await answer.scrollIntoViewIfNeeded()
-    const box = await answer.boundingBox()
-    const tap = { detail: 1, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 }
-    await answer.click()
+    const position = { x: 45, y: 22 }
+    await answer.click({ position })
     if (timing !== 'immediate') {
       try {
         await expect(answer).toBeDisabled()
         // More than the double-tap window elapses while the write is still in flight.
         await setMonotonicTime({ page, milliseconds: 3000 })
-        await answer.dispatchEvent('click', tap)
+        await answer.dispatchEvent('click', { detail: 1 })
       } finally {
         release.resolve()
       }
@@ -184,22 +184,24 @@ for (const timing of ['immediate', 'delayed', 'failed']) {
       await expect(questions.getByText('2 sur 2')).toBeVisible()
       await expect(questions.getByRole('heading')).toBeFocused()
     }
-    // Two discrete taps on different DOM nodes can both have detail 1.
-    await answer.dispatchEvent('click', tap)
     await page.waitForLoadState('networkidle')
     const corrections = await app.pool.query("SELECT transaction_id FROM operation_corrections WHERE treatment = 'spending'")
     expect(writes).toBe(1)
     expect(corrections.rows).toEqual(timing === 'failed' ? [] : [{ transaction_id: firstId }])
 
-    if (timing === 'immediate') {
-      await setMonotonicTime({ page, milliseconds: 4000 })
-      await answer.dispatchEvent('click', tap)
-    } else {
-      await questions.getByRole('button', { name: 'Entre mes comptes', exact: true }).click()
-    }
     if (timing === 'failed') {
+      await answer.click({ position })
       await expect(questions.getByText('2 sur 2')).toBeVisible()
     } else {
+      const lastTap = timing === 'immediate' ? 1000 : 3000
+      await setMonotonicTime({ page, milliseconds: lastTap + 150 })
+      await answer.click({ position: { x: position.x + 20, y: position.y } })
+      await otherAnswer.click()
+      await page.waitForLoadState('networkidle')
+      expect(writes).toBe(1)
+      await expect(questions.getByText('2 sur 2')).toBeVisible()
+      await setMonotonicTime({ page, milliseconds: lastTap + 500 })
+      await otherAnswer.click()
       await expect(page.getByRole('heading', { name: 'Tout est classé' })).toBeFocused()
     }
     expect(writes).toBe(2)
