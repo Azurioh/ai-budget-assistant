@@ -38,6 +38,7 @@ export function useAccountActions({ budget, refresh, unavailable, write, readBal
   const [notice, setNotice] = useState<Notice | null>(null)
   const lock = useRef(false)
   const opener = useRef<HTMLElement | null>(null)
+  const savedFocus = useRef<(() => HTMLElement | null) | undefined>(undefined)
   const screen = useRef<HTMLDivElement | null>(null)
 
   function prepare(event: MouseEvent<HTMLElement>) {
@@ -45,12 +46,18 @@ export function useAccountActions({ budget, refresh, unavailable, write, readBal
       return false
     }
     opener.current = event.currentTarget
+    savedFocus.current = undefined
     setError(null)
     return true
   }
 
-  function open({ event, target }: { event: MouseEvent<HTMLElement>; target: Exclude<EditTarget, BalanceTarget> }) {
+  function open({ event, target, focusAfterSave }: {
+    event: MouseEvent<HTMLElement>
+    target: Exclude<EditTarget, BalanceTarget>
+    focusAfterSave?: () => HTMLElement | null
+  }) {
     if (version && prepare(event)) {
+      savedFocus.current = focusAfterSave
       draft.open({ version, target: JSON.stringify(currentTarget({ budget, editing: target })) })
       setEditing(target)
     }
@@ -98,7 +105,7 @@ export function useAccountActions({ budget, refresh, unavailable, write, readBal
   async function change({ command, message, undoAt, creationKey }: Change) {
     const observed = undoAt ?? (editing ? draft.expected : version)
     if (unavailable || lock.current || observed === null) {
-      return
+      return false
     }
     lock.current = true
     setPending(true)
@@ -113,7 +120,7 @@ export function useAccountActions({ budget, refresh, unavailable, write, readBal
         if (undoAt && result.code === 'STALE_BUDGET') {
           setNotice(null)
         }
-        return
+        return false
       }
       let text = message
       try {
@@ -123,10 +130,13 @@ export function useAccountActions({ budget, refresh, unavailable, write, readBal
       }
       setNotice({ text, version: result.version, undo: undoAt ? null : accountUndo({ result, command }) })
       if (editing) {
+        opener.current = savedFocus.current?.() ?? opener.current
         dismiss()
       }
+      return true
     } catch {
       setError(SAVE_ERROR)
+      return false
     } finally {
       lock.current = false
       setPending(false)
@@ -135,8 +145,9 @@ export function useAccountActions({ budget, refresh, unavailable, write, readBal
 
   function undo() {
     if (notice?.undo) {
-      void change({ command: notice.undo, message: 'Modification annulée', undoAt: notice.version })
+      return change({ command: notice.undo, message: 'Modification annulée', undoAt: notice.version })
     }
+    return false
   }
 
   return { editing, target: latestTarget, draft, pending, unavailable, syncing, error, notice, screen, open, openBalance, getReturnFocus, close, change, undo }

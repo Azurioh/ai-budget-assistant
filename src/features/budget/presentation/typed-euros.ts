@@ -5,9 +5,12 @@ const MAX_CENTS = 1_000_000_000
 const AMOUNT_FORMAT = /^(?:\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?:[,.]\d{1,2})?$/
 const GROUP_SEPARATOR = /[ \u00a0\u202f]/g
 
-/** Validates and converts a French or decimal-point amount to integer cents. */
-export const typedEuros = z.string().trim().regex(AMOUNT_FORMAT).transform(toCents)
-  .pipe(z.int().min(0).max(MAX_CENTS))
+/** Validates and converts an unsigned French or decimal-point amount to safe integer cents. */
+export const typedUnsignedEuros = z.string().trim().regex(AMOUNT_FORMAT).transform(toCents)
+  .pipe(z.int().min(0))
+
+/** Validates a typed budget amount within the manual-entry limit. */
+export const typedEuros = typedUnsignedEuros.pipe(z.int().max(MAX_CENTS))
 
 const BALANCE_FORMAT = new RegExp(`^-?${AMOUNT_FORMAT.source.slice(1)}`)
 

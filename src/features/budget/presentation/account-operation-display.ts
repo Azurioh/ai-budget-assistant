@@ -26,10 +26,13 @@ export function operationAmount(operation: BudgetOperation) {
  * @returns An explanation of how the operation is counted and any reason it cannot change.
  */
 export function operationNote({ operation, savings }: { operation: TreatedOperation; savings: SavingsAccount[] }) {
+  const pending = operation.status === 'pending'
+  if (operation.currency !== 'EUR') {
+    return `${pending ? 'En attente · ' : ''}Devise étrangère, hors calcul · Traitement non modifiable`
+  }
   const name = savings.find(({ id }) => id === operation.correction?.savingsAccountId)?.name
-  const budgetTreatment = operation.treatment === 'savings' && name ? `Épargne (${name}), hors dépenses` : TREATMENT_LABELS[operation.treatment]
-  const treatment = operation.currency === 'EUR' ? budgetTreatment : 'Devise étrangère, hors calcul'
-  if (operation.status === 'pending') {
+  const treatment = operation.treatment === 'savings' && name ? `Épargne (${name}), hors dépenses` : TREATMENT_LABELS[operation.treatment]
+  if (pending) {
     return `En attente · ${treatment} · Modifiable après comptabilisation`
   }
   if (operation.linked) {
@@ -43,4 +46,36 @@ export function operationNote({ operation, savings }: { operation: TreatedOperat
  */
 export function operationAccount(operation: Pick<BudgetOperation, 'accountKind'>): string {
   return operation.accountKind === 'professional' ? 'Compte pro' : 'Compte perso'
+}
+
+const TREATMENT_TAGS: Record<TreatedOperation['treatment'], string | null> = {
+  spending: null,
+  refund: 'Remboursement',
+  'own-account': 'Entre mes comptes',
+  savings: 'Épargne',
+  'contribution-payment': 'Cotisations',
+  'not-counted': 'Hors calcul',
+  linked: 'Liée',
+  'internal-transfer': 'Entre mes comptes',
+  'awaiting-answer': 'À classer',
+}
+
+/** @param params Operation and whether a charge or income can be linked.
+ * @returns The compact treatment label, with precedence for actionable bank states.
+ */
+export function operationTag({ operation, suggestedLink }: { operation: TreatedOperation; suggestedLink: boolean }) {
+  if (operation.status === 'pending') {
+    return 'En attente'
+  }
+  if (operation.currency !== 'EUR') {
+    return 'Devise étrangère'
+  }
+  return suggestedLink ? 'Lien à confirmer' : TREATMENT_TAGS[operation.treatment]
+}
+
+/** @param operation The bank operation.
+ * @returns Whether its treatment can be changed through the account dialog.
+ */
+export function canEditOperation(operation: TreatedOperation) {
+  return operation.status === 'booked' && !operation.linked && operation.currency === 'EUR'
 }

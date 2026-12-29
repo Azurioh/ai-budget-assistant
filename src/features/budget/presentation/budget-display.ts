@@ -6,6 +6,7 @@ import { dateFromIso } from '@/shared/providers/real-date.provider'
 const FRENCH = 'fr-FR'
 const CALENDAR = { timeZone: 'UTC' } as const
 const MONTH_FORMAT = new Intl.DateTimeFormat(FRENCH, { ...CALENDAR, month: 'long', year: 'numeric' })
+const MONTH_NAME_FORMAT = new Intl.DateTimeFormat(FRENCH, { ...CALENDAR, month: 'long' })
 const DAY_FORMAT = new Intl.DateTimeFormat(FRENCH, { ...CALENDAR, day: 'numeric', month: 'long' })
 const PERCENT_FORMAT = new Intl.NumberFormat(FRENCH, { style: 'percent', maximumFractionDigits: 2 })
 const BASIS_POINTS = 10_000
@@ -28,11 +29,20 @@ export function monthLabel(month: string) {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
+/** @param month The civil month.
+ * @returns A French month name with its preposition.
+ */
+export function monthPhrase(month: string) {
+  const name = MONTH_NAME_FORMAT.format(dateFromIso(month))
+  return /^[ao]/.test(name) ? `d’${name}` : `de ${name}`
+}
+
 /** @param date The civil day.
  * @returns Its French day and month.
  */
 export function dayLabel(date: string) {
-  return DAY_FORMAT.format(dateFromIso(date))
+  return DAY_FORMAT.formatToParts(dateFromIso(date))
+    .map(({ type, value }) => type === 'day' && value === '1' ? '1er' : value).join('')
 }
 
 /** @param basisPoints The contribution rate.

@@ -328,18 +328,15 @@ details {
 }
 
 :root {
-  --chart-area: #f3d250b3;
-  --chart-line: #1f6b57;
-  --chart-pace: #4a5f58;
+  --chart-area: color-mix(in srgb, var(--mark) 15%, transparent);
+  --chart-line: var(--mark);
+  --chart-pace: var(--soft);
   --budget-bottom: var(--space-144);
   --tab-bar-accent: var(--mark);
   --budget-error: #a3260f;
 }
 
 :root[data-theme="dark"] {
-  --chart-area: #1f6b57;
-  --chart-line: #f3d250;
-  --chart-pace: #9cc4ba;
   --budget-error: #ffb4a2;
 }
 
@@ -610,10 +607,57 @@ a.amount-row .amount-who b {
   text-underline-offset: .15em;
 }
 
+.month-chart {
+  container-type: inline-size;
+}
+
+.month-chart > h2 {
+  font-size: 21px;
+  margin-block-end: var(--space-8);
+  text-box: normal;
+  text-wrap: wrap;
+}
+
+.chart-lead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-5) var(--space-21);
+  margin-block-end: var(--space-21);
+}
+
+.chart-current {
+  display: block;
+  font-size: 34px;
+  line-height: 1.1;
+  letter-spacing: -.02em;
+  overflow-wrap: anywhere;
+}
+
+.chart-lead small, .chart-legend {
+  color: var(--soft);
+  font-size: .875rem;
+}
+
+.chart-verdict {
+  background: color-mix(in srgb, var(--mark) 6%, var(--panel));
+  border-radius: var(--space-21);
+  padding: var(--space-5) var(--space-13);
+  font-weight: 600;
+}
+
 .chart-plot {
   position: relative;
-  block-size: 250px;
-  overflow: clip;
+  block-size: 375px;
+  touch-action: pan-y pinch-zoom;
+  cursor: crosshair;
+}
+
+@container (min-width: 500px) {
+  .chart-plot {
+    block-size: 320px;
+  }
 }
 
 .chart-plot:focus-visible {
@@ -624,53 +668,93 @@ a.amount-row .amount-who b {
   display: block;
   inline-size: 100%;
   block-size: 100%;
-  touch-action: pan-y;
-  cursor: crosshair;
+  fill: var(--soft);
+  font-size: 13px;
+}
+
+.chart-euro-tick line {
+  stroke: var(--line);
+}
+
+.chart-euro-tick .chart-zero-line, .chart-picked-line {
+  stroke: var(--soft);
+}
+
+.chart-today-line {
+  stroke: var(--ink);
+}
+
+.chart-today-line, .chart-picked-line {
+  stroke-dasharray: 3 3;
+}
+
+.chart-today-label {
+  fill: var(--ink);
+  font-weight: 650;
+}
+
+.chart-pace-line {
+  stroke: var(--chart-pace);
+  stroke-width: 2;
+  stroke-dasharray: 5 5;
+}
+
+.chart-actual-line {
+  fill: none;
+  stroke: var(--chart-line);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .chart-dot {
-  position: absolute;
-  inline-size: 14px;
-  block-size: 14px;
-  border: 2px solid var(--bg);
-  border-radius: 50%;
-  background: var(--chart-line);
-  translate: -50% -50%;
-  pointer-events: none;
+  fill: var(--chart-line);
+  stroke: var(--panel);
+  stroke-width: 3;
 }
 
-.chart-tick {
+.chart-tip, .chart-tip-measuring {
   position: absolute;
+  inset-block-start: 0;
+  max-inline-size: 100%;
+  pointer-events: none;
+  border-radius: var(--space-13);
+  background: var(--ink);
+  color: var(--bg);
+  padding: var(--space-8) var(--space-13);
   font-size: .875rem;
-  pointer-events: none;
+  line-height: 1.4;
 }
 
-.chart-tick {
-  inset-block-start: 90%;
-  padding-inline: var(--space-21);
-  color: var(--soft);
+.chart-tip-measuring {
+  visibility: hidden;
 }
 
-.chart-today {
-  padding-inline: 0;
-  translate: -50% 0;
-  color: var(--ink);
+.chart-tip strong, .chart-tip-measuring strong {
+  display: block;
+  font-size: 1rem;
 }
 
-.chart-end {
-  inset-inline-end: 0;
-}
-
-.chart-pace {
+.chart-legend {
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5) var(--space-21);
+  margin-block-start: var(--space-13);
+}
+
+.chart-series, .chart-pace {
+  display: inline-flex;
   align-items: center;
   gap: var(--space-8);
-  font-size: .875rem;
+}
+
+.chart-series::before, .chart-pace::before {
+  content: '';
+  flex: 0 0 var(--space-21);
+  border-block-start: 3px solid var(--chart-line);
 }
 
 .chart-pace::before {
-  content: '';
-  inline-size: 21px;
   border-block-start: 2px dashed var(--chart-pace);
 }
 
@@ -789,10 +873,6 @@ a.amount-row .amount-who b {
   .charges-fixed { grid-area: fixed; }
   .charges-savings { grid-area: savings; }
   .charges-contributions { grid-area: contributions; }
-
-  .chart-plot {
-    block-size: 280px;
-  }
 
   .budget-screen .budget-feedback, .bank-page .budget-feedback {
     inset-block-end: var(--space-21);
@@ -996,26 +1076,331 @@ a.amount-row .amount-who b {
   gap: var(--space-5) var(--space-13);
 }
 
-.account-questions {
-  border-block-end: 1px solid var(--line);
-  padding-block-end: var(--space-13);
+.account-classify {
   scroll-margin-block-start: var(--space-21);
 }
 
-.account-question-actions, .operation-choices {
+.account-classify h2,
+.accounts-month h2 {
+  font-size: 1.3125rem;
+  line-height: 1.3;
+}
+
+.account-classify-heading,
+.account-classify-transfer,
+.account-operation-day {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-13);
+}
+
+.account-classify-heading small,
+.account-operation-day > span {
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.account-classify-progress {
+  block-size: var(--space-5);
+  overflow: hidden;
+  border-radius: var(--space-3);
+  background: var(--bg);
+  margin-block-start: var(--space-13);
+}
+
+.account-classify-progress span {
+  display: block;
+  block-size: 100%;
+  background: var(--mark);
+}
+
+.account-classify-transfer {
+  margin-block: var(--space-13) var(--space-3);
+  font-size: 1.3125rem;
+  font-weight: 650;
+}
+
+.account-classify-transfer b {
+  min-inline-size: 0;
+  font-weight: inherit;
+  overflow-wrap: anywhere;
+}
+
+.account-classify-transfer .amount-number {
+  flex-shrink: 0;
+}
+
+.account-classify-transfer .amount-number,
+.account-classify-proposal small,
+.account-operation-row .amount-number {
+  white-space: nowrap;
+}
+
+.account-classify > .budget-subtle small {
+  font-size: .875rem;
+}
+
+.account-classify-question {
+  margin-block: var(--space-21) var(--space-8);
+  font-weight: 650;
+}
+
+.account-classify-choices,
+.operation-choices {
   display: grid;
   gap: var(--space-8);
 }
 
-.account-question {
-  padding-block-end: var(--space-8);
-}
-
 .accounts-savings .budget-action,
-.account-question-actions > button, .operation-choices .budget-action {
+.operation-choices .budget-action {
   white-space: normal;
   block-size: auto;
   padding-block: var(--space-8);
+}
+
+.account-classify-undo {
+  margin-block-start: var(--space-13);
+}
+
+.account-classify-empty,
+.account-operation-count {
+  margin-block-start: var(--space-8);
+}
+
+.account-operation-button,
+.account-operation-switch > button {
+  min-block-size: var(--target-min);
+  border: 1px solid var(--line);
+  border-radius: var(--space-21);
+  background: var(--panel);
+  color: var(--ink);
+  padding: var(--space-5) var(--space-13);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.account-operation-button:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
+.account-classify-choices .account-operation-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  border-radius: var(--space-13);
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.account-classify-choices .account-classify-proposal,
+.account-operation-switch > button[aria-pressed="true"] {
+  background: var(--mark);
+  border-color: var(--mark);
+  color: var(--panel);
+}
+
+.account-operation-filters {
+  display: grid;
+  gap: var(--space-13);
+  margin-block: var(--space-13) var(--space-8);
+}
+
+.account-operation-search,
+.account-operation-bounds {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.account-operation-search {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+
+.account-operation-search .account-operation-button {
+  border-radius: var(--space-13);
+}
+
+.account-operation-search .account-operation-button[aria-expanded="true"] {
+  border-color: var(--mark);
+  color: var(--mark);
+}
+
+.account-operation-filters label {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+.account-operation-filters input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: var(--target-min);
+  border: 1px solid var(--line);
+  border-radius: var(--space-13);
+  padding-inline: var(--space-13);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 400;
+  box-sizing: border-box;
+}
+
+.account-operation-bounds {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-13);
+  border-radius: var(--space-13);
+  padding: var(--space-13);
+  background: var(--bg);
+}
+
+.account-operation-bounds input {
+  background: var(--panel);
+}
+
+.account-operation-switch {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--line);
+  border-radius: var(--space-34);
+  padding: var(--space-3);
+}
+
+.account-operation-switch > button {
+  border: 0;
+  background: transparent;
+  padding-inline: 0;
+  font-size: .8125rem;
+  line-height: 1.15;
+  overflow-wrap: normal;
+}
+
+.account-operation-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.account-operation-chips > button {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  font-size: .875rem;
+}
+
+.account-operation-list {
+  scroll-margin-block-start: var(--space-21);
+}
+
+.account-operation-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account-operation-day {
+  flex-wrap: wrap;
+  gap: var(--space-5) var(--space-13);
+  padding-block: var(--space-21) var(--space-5);
+  border-block-end: 1px solid var(--line);
+}
+
+.account-operation-day h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.account-operation-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  inline-size: 100%;
+  min-block-size: var(--target-min);
+  gap: var(--space-8);
+  border: 0;
+  border-radius: var(--space-8);
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.account-operation-row:hover,
+.account-operation-row[aria-expanded="true"] {
+  background: var(--bg);
+}
+
+.account-operation-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-operation-row .amount-number {
+  font-weight: 600;
+}
+
+.account-operation-tag {
+  padding: 1px var(--space-5);
+  border-radius: var(--space-8);
+  background: var(--bg);
+  color: var(--soft);
+  white-space: nowrap;
+  font-size: .75rem;
+}
+
+.account-operation-detail {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  padding: var(--space-13);
+  margin-block-end: var(--space-8);
+  border-radius: var(--space-13);
+  background: var(--bg);
+  overflow-wrap: anywhere;
+  font-size: .875rem;
+}
+
+.account-operation-detail > button {
+  margin-block-start: var(--space-8);
+}
+
+.account-operation-bounds[hidden],
+.account-operation-detail[hidden] {
+  display: none;
+}
+
+.account-operation-empty {
+  padding-block: var(--space-21);
+}
+
+.account-operation-pages {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-5);
+  margin-block-start: var(--space-21);
+  font-size: .875rem;
+  text-align: center;
+}
+
+@media (max-width: 479px) {
+  .account-operation-date {
+    grid-column: 1 / -1;
+  }
+
+  .account-operation-pages .account-operation-button {
+    padding-inline: var(--space-8);
+  }
 }
 
 .accounts-dialog {
@@ -1205,14 +1590,6 @@ a.amount-row .amount-who b {
   color: var(--ink);
 }
 
-.chart-reading {
-  color: var(--soft);
-}
-
-.chart-reading .amount-number {
-  color: var(--ink);
-}
-
 .contribution-details {
   margin-block-start: var(--space-13);
 }
@@ -1223,10 +1600,6 @@ a.amount-row .amount-who b {
 
 .contribution-details[open] > summary {
   margin-block-end: var(--space-13);
-}
-
-.account-questions h3 {
-  color: var(--mark);
 }
 
 .bank-services {

@@ -89,10 +89,10 @@ test('aligns content under the shared header and groups each heading with its co
   await page.goto('/')
   const views = [
     { name: 'Relevé', left: 'Le calcul', right: ['À faire', 'D’ici la fin du mois', 'Pas encore compté'] },
-    { name: 'Rythme', left: 'Le rythme du mois', laptopLeft: ['D’ici la fin du mois', 'Pas encore compté'], right: ['À faire', 'D’où vient ce montant', 'D’ici la fin du mois', 'Pas encore compté'] },
+    { name: 'Rythme', left: 'Ce qu’il te reste, jour après jour', laptopLeft: ['D’ici la fin du mois', 'Pas encore compté'], right: ['À faire', 'D’où vient ce montant', 'D’ici la fin du mois', 'Pas encore compté'] },
     { name: 'Revenus', path: '/revenus', left: /^Sûrs/, laptopLeft: ['Pas encore reçus le mois dernier'], right: [/^Probables/, /^Incertains/, 'Pas encore reçus le mois dernier'] },
     { name: 'Charges', path: '/charges', left: /^Charges fixes/, right: [/^Épargne prévue/, /^Cotisations/] },
-    { name: 'Comptes', path: '/comptes', left: 'Comptes courants', otherLeft: [/^Épargne /], right: [/^Opérations/] },
+    { name: 'Comptes', path: '/comptes', left: 'À classer', otherLeft: ['Comptes courants', /^Épargne /], right: [/^Opérations/] },
   ]
   for (const { name, path, left, laptopLeft = [], otherLeft = [], right } of views) {
     if (path) {
@@ -115,7 +115,7 @@ test('aligns content under the shared header and groups each heading with its co
     } else {
       await expect(second.getByRole('heading', { level: 2 })).toHaveText(following)
     }
-    await expect(page.locator('main h2:not(.panel > h2), main .panel .panel')).toHaveCount(0)
+    await expect(page.locator('main h2:not(.panel > h2, .account-classify h2), main .panel .panel')).toHaveCount(0)
     await expect(page.locator('main .panel-main')).toHaveCount(1)
 
     const layout = await columns.evaluate((element) => {
@@ -229,6 +229,6 @@ test('shows URSSAF as information after the sum in both month views', async ({ p
   const breakdown = page.locator('.month-breakdown')
   await expect(breakdown.locator('.month-total .amount-number')).toHaveText(total)
   await expect(breakdown.locator('.month-total + .contribution-payments')).toContainText(info)
-  await expect(page.locator('.chart-plot .chart-pace')).toHaveCount(0)
-  await expect(page.locator('.chart-plot + .chart-pace')).toBeVisible()
+  await expect(page.locator('.chart-plot .chart-pace-line')).toBeVisible()
+  await expect(page.locator('.chart-plot + .chart-legend .chart-pace')).toBeVisible()
 })

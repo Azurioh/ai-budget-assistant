@@ -11,7 +11,9 @@ import { useBankDashboard } from '@/features/bank-sync/presentation/use-bank-das
 import { getBankDashboard } from '@/features/bank-sync/presentation/server/bank-sync.functions'
 import { AccountDialog } from '@/features/budget/presentation/account-dialog'
 import { AccountFeedback } from '@/features/budget/presentation/account-feedback'
-import { MonthlyAccountOperations, SavingsAccounts } from '@/features/budget/presentation/account-sections'
+import { AccountClassifyCard, operationUndoId } from '@/features/budget/presentation/account-classify-card'
+import { AccountOperations } from '@/features/budget/presentation/account-operations'
+import { SavingsAccounts } from '@/features/budget/presentation/account-sections'
 import { BalanceAction, CurrentAccountBalanceCard } from '@/features/budget/presentation/current-account-balance-card'
 import { getBudgetMonth, saveBudget } from '@/features/budget/presentation/server/budget.functions'
 import { useAccountActions } from '@/features/budget/presentation/use-account-actions'
@@ -54,6 +56,9 @@ function Comptes() {
     budget, refresh, unavailable,
     write: saveBudget, readBalance, sync: bank.sync,
   })
+  const undoId = operationUndoId(model.notice?.undo)
+  const undoInCard = undoId !== null && budget?.operations.some(({ id }) => id === undoId)
+  const feedbackNotice = undoInCard && model.notice ? { ...model.notice, undo: null } : model.notice
   const accounts = new Map(budget?.currentAccounts.map((account) => [account.id, account]))
 
   const firstWithoutBalance = dashboard?.accounts.find(({ id }) => {
@@ -87,14 +92,15 @@ function Comptes() {
         return account && <CurrentAccountBalanceCard account={account} model={model} bankBusy={bank.action !== null} />
       }}
       historicalLinks={(accountId) => budget && <HistoricalIncomeLinks accountId={accountId} budget={budget} model={model} />}
+      classify={budget && <AccountClassifyCard key={budget.settings.month} budget={budget} model={model} />}
       savings={budget && <SavingsAccounts budget={budget} model={model} />}
       monthlyOperations={budget
-        ? <MonthlyAccountOperations budget={budget} model={model} />
+        ? <AccountOperations key={budget.settings.month} budget={budget} model={model} />
         : <div><p role="alert">Impossible d’afficher les soldes et les opérations du mois.</p>
           <button type="button" className="budget-action" onClick={() => { void refresh() }}>Réessayer</button></div>}
       feedback={<>
         {!model.editing && readNotice}
-        <AccountFeedback {...model} />
+        <AccountFeedback {...model} notice={dashboard ? feedbackNotice : model.notice} />
         {budget && model.editing && <AccountDialog target={model.editing} budget={budget} model={model} readNotice={readNotice} />}
       </>}
     />

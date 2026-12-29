@@ -106,11 +106,39 @@ describe('monthly budget', () => {
 
   it('handles no data, a negative month, and the final day', () => {
     const empty = { today: '2026-10-31', settings: { ...SETTINGS, plannedSavingsCents: 0 }, incomes: [], charges: [], operations: [] }
-    expect(calculateBudget(empty)).toMatchObject({ remainingCents: 0, curve: null, daysLeft: 1, dailyEuros: 0 })
+    const emptyBudget = calculateBudget(empty)
+    expect(emptyBudget).toMatchObject({ remainingCents: 0, daysLeft: 1, dailyEuros: 0 })
+    expect(emptyBudget.curve).toHaveLength(32)
+    expect(emptyBudget.curve?.[31]).toEqual({ day: 31, balanceCents: 0, spendingCents: 0, evenPaceCents: null })
     expect(calculateBudget({ ...empty, charges: [CHARGE], incomes: [PROBABLE, UNCERTAIN] })).toMatchObject({
-      sureCents: 0, probableCents: 48_000, uncertainCents: 99_999, remainingCents: -64_000, curve: null, dailyEuros: 0,
+      sureCents: 0, probableCents: 48_000, uncertainCents: 99_999, remainingCents: -64_000, dailyEuros: 0,
     })
     expect(calculateBudget({ ...empty, incomes: [PERSONAL] })).toMatchObject({ dailyEuros: 200 })
+  })
+
+  it('reconciles daily points with totals when charges exceed sure income', () => {
+    const operations = treatOperations({
+      operations: [{ ...DEBIT, effectiveOn: '2026-10-28' }], corrections: [], savings: [],
+    })
+    const budget = calculateBudget({ today: TODAY, settings: SETTINGS, incomes: [PERSONAL], charges: [CHARGE], operations })
+    expect(budget.curve?.[0]).toMatchObject({ balanceCents: budget.startCents, evenPaceCents: null })
+    expect(budget.curve?.[14]).toMatchObject({ balanceCents: budget.remainingCents, spendingCents: DEBIT.amountCents })
+    expect(budget.curve?.[15]).toMatchObject({ balanceCents: null, spendingCents: 0, evenPaceCents: null })
+    expect(budget.remainingCents).toBeLessThan(0)
+  })
+
+  it('carries surplus refunds forward against later spending without sure income', () => {
+    const refund = { ...CREDIT, id: 'refund', amountCents: 15_000, effectiveOn: '2026-10-01' }
+    const operations = treatOperations({
+      operations: [refund, { ...DEBIT, amountCents: 25_000, effectiveOn: '2026-10-02' }],
+      corrections: [{ ...SAVINGS_ANSWER, transactionId: refund.id, treatment: 'refund', savingsAccountId: null }],
+      savings: [],
+    })
+    const budget = calculateBudget({ today: TODAY, settings: { ...SETTINGS, plannedSavingsCents: 0 },
+      incomes: [], charges: [], operations })
+    expect(budget.curve?.[1]).toMatchObject({ balanceCents: 15_000, spendingCents: -15_000, evenPaceCents: null })
+    expect(budget.curve?.[2]).toMatchObject({ balanceCents: -10_000, spendingCents: 25_000, evenPaceCents: null })
+    expect(budget).toMatchObject({ spendingCents: 10_000, remainingCents: -10_000 })
   })
 
   it('keeps linked and foreign-currency debits out of current spending and subtracts a refund', () => {
