@@ -55,19 +55,26 @@ function ChartContents({ budget }: { budget: BudgetDisplay }) {
   const current = displayedValue({ showSpending, startCents, balanceCents: remainingCents })
   const day = Math.min(picked ?? today, today)
   const point = curve[day]
-  const value = displayedValue({ showSpending, startCents, balanceCents: point.balanceCents ?? remainingCents })
+  const selectedBalanceCents = point.balanceCents ?? remainingCents
+  const value = displayedValue({ showSpending, startCents, balanceCents: selectedBalanceCents })
   const date = dayLabel(shiftDay({ date: settings.month, days: day - FIRST_DAY }))
   const amountText = showSpending ? `Déjà dépensé ${euros(value)}` : `Il restait ${euros(value)}`
-  const spendingText = `Ce jour-là : ${euros(point.spendingCents)} dépensés`
+  const spendingText = point.spendingCents < 0
+    ? `Ce jour-là : ${euros(-point.spendingCents)} remboursés nets`
+    : `Ce jour-là : ${euros(point.spendingCents)} dépensés`
   const paceText = ideal !== null && point.evenPaceCents !== null
     ? `. Rythme régulier : ${euros(point.evenPaceCents)}` : ''
   const verdict = paceVerdict({ showSpending, current, ideal, today })
   const seriesLabel = showSpending ? 'Total dépensé' : 'Ce qu’il te reste'
-  const refundSurplus = showSpending && spendingCents < 0
+  const monthStart = dayLabel(settings.month)
+  const refundSurplus = showSpending ? surplusText(spendingCents) : null
+  const daySurplus = showSpending ? surplusText(startCents - selectedBalanceCents) : null
   const monthDays = curve.length - 1
-  const values = curve.slice(0, today + 1).map(({ balanceCents }) =>
+  const elapsed = curve.slice(0, today + 1)
+  const values = elapsed.map(({ balanceCents }) =>
     displayedValue({ showSpending, startCents, balanceCents: balanceCents ?? remainingCents }))
-  const geometry = chartGeometry({ ...size, monthDays, values })
+  const hasRefundSurplus = showSpending && elapsed.some(({ balanceCents }) => (balanceCents ?? remainingCents) > startCents)
+  const geometry = chartGeometry({ ...size, monthDays, values, hasRefundSurplus })
   const { x, y, left, right, top, floor, axisGap, ticks, dateTicks } = geometry
   const month = MONTH_FORMAT.format(dateFromIso(settings.month))
   const path = monotonePath(values.map((cents, index) => ({ x: x(index), y: y(cents) })))
@@ -85,14 +92,14 @@ function ChartContents({ budget }: { budget: BudgetDisplay }) {
       <div className="chart-lead">
         <div>
           <strong className="chart-current amount-number">{euros(current)}</strong>
-          <small>{showSpending ? `depuis le ${dayLabel(settings.month)}` : `aujourd’hui, sur ${chartEuros(startCents)} au départ`}</small>
+          <small>{showSpending ? `dépensé depuis le ${monthStart}` : `aujourd’hui, sur ${chartEuros(startCents)} au départ`}</small>
         </div>
         <span className="chart-verdict">{verdict}</span>
       </div>
-      {refundSurplus && <p className="budget-subtle">Les remboursements dépassent les dépenses.</p>}
+      {refundSurplus && <p className="budget-subtle">{refundSurplus}</p>}
       <div ref={plotRef} className="chart-plot" role="slider" tabIndex={0} aria-label="Jour du mois, rythme des dépenses"
         aria-valuemin={FIRST_DAY} aria-valuemax={today} aria-valuenow={day}
-        aria-valuetext={`${date} : ${amountText}. ${spendingText}${paceText}`}
+        aria-valuetext={`${date} : ${amountText}. ${spendingText}${paceText}.${daySurplus ? ` ${daySurplus}` : ''}`}
         onKeyDown={(event) => {
           const next = dayForKey({ key: event.key, day, today })
           if (next !== null) {
@@ -136,6 +143,7 @@ function ChartContents({ budget }: { budget: BudgetDisplay }) {
           {date}
           <strong>{amountText}</strong>
           {spendingText}
+          {daySurplus && <div>Excédent de remboursements : {euros(selectedBalanceCents - startCents)}</div>}
         </div>}
       </div>
       <div className="chart-legend" aria-hidden="true">
@@ -144,12 +152,18 @@ function ChartContents({ budget }: { budget: BudgetDisplay }) {
         {showSpending && <span>Ajoute un revenu pour voir ce qu’il te reste.</span>}
       </div>
       <p className="sr-only">
-        {showSpending ? `Total dépensé aujourd’hui ${euros(current)}.`
+        {showSpending ? `Total dépensé depuis le ${monthStart} : ${euros(current)}.`
           : `Budget au départ ${euros(startCents)}. Aujourd’hui ${euros(current)}.`}
         {ideal !== null && <> Rythme régulier aujourd’hui {euros(ideal)}. {verdict}.</>}
       </p>
     </>
   )
+}
+
+function surplusText(netSpendingCents: number) {
+  return netSpendingCents < 0
+    ? `Tu as reçu ${euros(-netSpendingCents)} de plus en remboursements que tu n’as dépensé.`
+    : null
 }
 
 function displayedValue(params: { showSpending: boolean; startCents: number; balanceCents: number }) {

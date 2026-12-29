@@ -3,7 +3,7 @@ type Point = { x: number; y: number }
 const CONTROL_POINT_DIVISOR = 3
 const AXIS_INTERVALS = 5
 const CENTS_PER_EURO = 100
-const EURO_TICK_STEPS = [1, 2, 2.5, 5, 10]
+const EURO_TICK_STEPS = [1, 2, 5, 10]
 const AXIS_FORMAT = new Intl.NumberFormat('fr-FR', {
   style: 'currency', currency: 'EUR', maximumFractionDigits: 0,
 })
@@ -11,6 +11,7 @@ const MIN_AXIS_GUTTER = 55
 const AXIS_CHARACTER_WIDTH = 8
 const AXIS_GAP = 8
 const PLOT_TOP = 89
+const SURPLUS_LABEL_SPACE = 34
 const PLOT_BOTTOM = 34
 const PLOT_RIGHT = 13
 const WEEKLY_TICKS = [1, 8, 15, 22]
@@ -61,8 +62,8 @@ function tangent({ before, after }: { before: number | undefined; after: number 
 /** @param params The rendered dimensions, month length and visible values in cents.
  * @returns Plot bounds, labels and matching day/value coordinate transforms.
  */
-export function chartGeometry(params: { width: number; height: number; monthDays: number; values: readonly number[] }) {
-  const { width, height, monthDays, values } = params
+export function chartGeometry(params: { width: number; height: number; monthDays: number; values: readonly number[]; hasRefundSurplus?: boolean }) {
+  const { width, height, monthDays, values, hasRefundSurplus } = params
   const low = Math.min(0, ...values)
   const high = Math.max(0, ...values)
   const target = Math.max(1, (high - low) / AXIS_INTERVALS / CENTS_PER_EURO)
@@ -78,9 +79,10 @@ export function chartGeometry(params: { width: number; height: number; monthDays
   const left = Math.max(MIN_AXIS_GUTTER, longestLabel * AXIS_CHARACTER_WIDTH + AXIS_GAP)
   const right = Math.max(left + 1, width - PLOT_RIGHT)
   const floor = height - PLOT_BOTTOM
+  const top = PLOT_TOP + (hasRefundSurplus ? SURPLUS_LABEL_SPACE : 0)
   const x = (day: number) => left + day / monthDays * (right - left)
-  const y = (cents: number) => floor - (cents / step - first) / (last - first) * (floor - PLOT_TOP)
+  const y = (cents: number) => floor - (cents / step - first) / (last - first) * (floor - top)
   const dayAt = (offset: number) => Math.round((offset - left) / (right - left) * monthDays)
   const dateTicks = [...WEEKLY_TICKS.filter((day) => right - x(day) >= LAST_TICK_GAP), monthDays]
-  return { left, right, top: PLOT_TOP, floor, x, y, dayAt, ticks, dateTicks, axisGap: AXIS_GAP }
+  return { left, right, top, floor, x, y, dayAt, ticks, dateTicks, axisGap: AXIS_GAP }
 }

@@ -4,6 +4,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { test as base } from '@playwright/test'
 import pg from 'pg'
+import { FIXTURE_INSTANT } from './fixture-instant.mjs'
 
 const CI_DATABASE = /^postgresql:\/\/budget_poc:ci_credential@127\.0\.0\.1:[1-9][0-9]{0,4}\/budget_poc_test$/
 const OWNER = ['screen-fixture', 'example.test'].join('@')
@@ -28,8 +29,9 @@ async function setupSchema(pool, schema) {
   }
 }
 
-function startApp(database) {
-  return spawn(process.execPath, ['.output/server/index.mjs'], {
+function startApp({ database, fixedClock }) {
+  const preload = fixedClock ? ['--import', new URL('./freeze-server-date.mjs', import.meta.url).href] : []
+  return spawn(process.execPath, [...preload, '.output/server/index.mjs'], {
     env: {
       HOST: '127.0.0.1',
       PORT: '0',
@@ -73,8 +75,14 @@ async function stopApp(server) {
 /** Real production app with an independently seeded fictional schema for each test. */
 export const test = base.extend({
   extraHTTPHeaders: { 'Tailscale-User-Login': OWNER },
-  // oxlint-disable-next-line eslint/no-empty-pattern -- Playwright requires destructured fixture dependencies.
-  app: async ({}, use) => {
+  fixedClock: [false, { option: true }],
+  page: async ({ page, fixedClock }, use) => {
+    if (fixedClock) {
+      await page.clock.setFixedTime(FIXTURE_INSTANT)
+    }
+    await use(page)
+  },
+  app: async ({ fixedClock }, use) => {
     const database = fixtureDatabase()
     const schema = 'screens_' + randomUUID().replaceAll('-', '')
     const admin = new pg.Pool({ connectionString: database.href })
@@ -84,7 +92,7 @@ export const test = base.extend({
     try {
       await admin.query(`CREATE SCHEMA "${schema}"`)
       await setupSchema(pool, schema)
-      server = startApp(database)
+      server = startApp({ database, fixedClock })
       const address = await appAddress(server)
       await use({ address, pool })
     } finally {
@@ -100,8 +108,8 @@ export const test = base.extend({
   baseURL: async ({ app }, use) => { await use(app.address) },
 })
 
-function dates() {
-  const today = MONTH_DAY_FORMAT.format(new Date())
+function dates(instant) {
+  const today = MONTH_DAY_FORMAT.format(instant)
   const month = today.slice(0, 7) + '-01'
   const previous = new Date(month + 'T12:00:00Z')
   previous.setUTCDate(0)
@@ -111,13 +119,24 @@ function dates() {
 /** @param pool Database pool for the test's isolated schema.
  * @returns Fixture dates and bank operation IDs.
  */
-export async function seedMonth(pool) {
-  const { today, month, day, previous } = dates()
+export function seedMonth(pool) {
+  return seedSnapshot({ pool, instant: new Date() })
+}
+
+/** @param pool Database pool for a test using the fixed clock.
+ * @returns Fixture dates and bank operation IDs.
+ */
+export function seedFixedMonth(pool) {
+  return seedSnapshot({ pool, instant: new Date(FIXTURE_INSTANT) })
+}
+
+async function seedSnapshot({ pool, instant }) {
+  const { today, month, day, previous } = dates(instant)
+  const reference = new Date(instant.getTime() - 2 * 24 * 60 * 60 * 1000)
   const { rows: [{ id: connection }] } = await pool.query(`
     INSERT INTO connections (session_id, requested_kind, valid_until, status, created_at)
-    VALUES ('fictional-session', 'professional', now() - interval '1 day', 'expired', now() - interval '2 days')
-    RETURNING id`)
-  const reference = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000)
+    VALUES ('fictional-session', 'professional', $1::timestamptz - interval '1 day', 'expired', $2)
+    RETURNING id`, [instant, reference])
   const { rows: [pro, perso] } = await pool.query(`
     INSERT INTO accounts (identification_hash, connection_id, uid, kind, iban_last4, currency, last_booked_sync_at)
     VALUES ('fixture-pro', $1, 'fictional-pro', 'professional', '0123', 'EUR', $2),
@@ -136,12 +155,12 @@ export async function seedMonth(pool) {
            ($2,'bank','booked','perso-transfer',12000,'EUR','debit',$3,'VIR SEPA FICTIF',$5),
            ($1,'bank','booked','past-credit',70000,'EUR','credit',$4,'Crédit antérieur fictif',$5)
     RETURNING id`, [pro.id, perso.id, today, previous, reference])
-  await pool.query("INSERT INTO budget_months VALUES ($1, 'bnc', false, 0, now())", [month])
+  await pool.query("INSERT INTO budget_months VALUES ($1, 'bnc', false, 0, $2)", [month, instant])
   await pool.query("INSERT INTO fixed_charges (month, name, amount_cents, day) VALUES ($1, 'Charge fictive', 10000, $2)", [month, day])
   await pool.query(`INSERT INTO incomes (source, amount_cents, account_kind, certainty, expected_on, received_on, transaction_id, created_at)
-    VALUES ('Client fictif', 150000, 'professional', 'sure', $1, $1, null, now()),
-           ('Revenu à reporter', 40000, 'personal', 'sure', $2, null, null, now()),
-           ('Revenu historique fictif', 70000, 'professional', 'sure', $2, $2, $3, now())`, [today, previous, pastCredit.id])
+    VALUES ('Client fictif', 150000, 'professional', 'sure', $1, $1, null, $4),
+           ('Revenu à reporter', 40000, 'personal', 'sure', $2, null, null, $4),
+           ('Revenu historique fictif', 70000, 'professional', 'sure', $2, $2, $3, $4)`, [today, previous, pastCredit.id, instant])
   return { today, month, day, pro: pro.id, perso: perso.id, credit: credit.id, debit: debit.id, proTransfer: proTransfer.id, persoTransfer: persoTransfer.id }
 }
 
@@ -149,23 +168,23 @@ export async function seedMonth(pool) {
  * @returns One hundred current-month operations and their relevant dates.
  */
 export async function seedOperations(pool) {
-  const fixture = await seedMonth(pool)
-  const { today, month, day, perso, proTransfer, persoTransfer } = fixture
-  const older = day === 1 ? month : today.slice(0, 8) + String(day - 1).padStart(2, '0')
+  const fixture = await seedFixedMonth(pool)
+  const { today, day, perso, proTransfer, persoTransfer } = fixture
+  const older = today.slice(0, 8) + String(day - 1).padStart(2, '0')
   await pool.query(`
     INSERT INTO transactions (account_id, source, status, dedup_key, amount_cents, currency, direction, effective_date, label, first_seen_at)
-    SELECT $1::uuid, 'bank', 'booked', 'ops-' || n, 100 * n, 'EUR', 'debit', $2::date, 'Marché fictif ' || n, now()
-    FROM generate_series(1, 90) AS invented(n)`, [perso, today])
+    SELECT $1::uuid, 'bank', 'booked', 'ops-' || n, 100 * n, 'EUR', 'debit', $2::date, 'Marché fictif ' || n, $3
+    FROM generate_series(1, 90) AS invented(n)`, [perso, today, FIXTURE_INSTANT])
   await pool.query(`
     INSERT INTO transactions (account_id, source, status, dedup_key, amount_cents, currency, direction, effective_date, label, first_seen_at)
-    VALUES ($1,'bank','booked','coffee',1250,'EUR','debit',$2,'Café Étoilé',now()),
-           ($1,'bank','booked','hostile',845,'EUR','debit',$2,'<strong data-fixture="hostile">Mention fictive</strong>',now()),
-           ($1,'bank','booked','foreign',777,'USD','debit',$2,'Commerce étranger fictif',now()),
-           ($1,'bank','pending',NULL,678,'EUR','debit',$2,'Carte en attente fictive',now()),
-           ($1,'bank','booked','refund',250,'EUR','credit',$2,'Remboursement fictif',now()),
-           ($1,'bank','booked','older',2345,'EUR','debit',$3,'Ancien atelier',now())`, [perso, today, older])
+    VALUES ($1,'bank','booked','coffee',1250,'EUR','debit',$2,'Café Étoilé',$4),
+           ($1,'bank','booked','hostile',845,'EUR','debit',$2,'<strong data-fixture="hostile">Mention fictive</strong>',$4),
+           ($1,'bank','booked','foreign',777,'USD','debit',$2,'Commerce étranger fictif',$4),
+           ($1,'bank','pending',NULL,678,'EUR','debit',$2,'Carte en attente fictive',$4),
+           ($1,'bank','booked','refund',250,'EUR','credit',$2,'Remboursement fictif',$4),
+           ($1,'bank','booked','older',2345,'EUR','debit',$3,'Ancien atelier',$4)`, [perso, today, older, FIXTURE_INSTANT])
   await pool.query(`INSERT INTO operation_corrections (transaction_id, treatment, answered_at)
-    SELECT id, 'refund', now() FROM transactions WHERE dedup_key = 'refund'`)
+    SELECT id, 'refund', $1 FROM transactions WHERE dedup_key = 'refund'`, [FIXTURE_INSTANT])
   await pool.query(`INSERT INTO savings_accounts (name, balance_cents, balance_updated_on)
     VALUES ('Livret Horizon', 10000, $1)`, [today])
   await pool.query("UPDATE transactions SET label = 'VIR LIVRET HORIZON EXEMPLE' WHERE id IN ($1, $2)", [proTransfer, persoTransfer])

@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test'
-import { seedMonth, test } from './fixtures.mjs'
+import { seedFixedMonth, test } from './fixtures.mjs'
+import { FIXTURE_INSTANT } from './fixture-instant.mjs'
 
 const CHART_SLIDER = 'Jour du mois, rythme des dépenses'
 const PACE_LEGEND = 'Si tu dépensais pareil chaque jour'
@@ -7,11 +8,12 @@ const SPENDING_TODAY = /340,00\s€ dépensés/
 const ZERO_EUROS = /^0,00\s€$/
 const VIEWPORTS = [360, 390, 1440]
 
-test.use({ hasTouch: true })
+test.use({ fixedClock: true, hasTouch: true })
 
 test('reads the same daily points by keyboard, mouse and touch', async ({ page, app }) => {
-  const { day } = await seedMonth(app.pool)
+  const { day } = await seedFixedMonth(app.pool)
   const slider = await openChart(page)
+  expect(await page.evaluate(() => new Date().toISOString())).toBe(FIXTURE_INSTANT)
   const chart = page.locator('.month-chart')
   await expect(chart.locator('.chart-current')).toHaveText(await page.locator('.page-amount-copy .amount-number').innerText())
   await expect(chart.locator('.chart-verdict')).toHaveText(/d’avance|de retard/)
@@ -46,7 +48,7 @@ test('reads the same daily points by keyboard, mouse and touch', async ({ page, 
 })
 
 test('fits the labels and keeps the daily bubble above the curve at the supported widths', async ({ page, app }) => {
-  await seedMonth(app.pool)
+  await seedFixedMonth(app.pool)
   const slider = await openChart(page)
   for (const width of VIEWPORTS) {
     await page.setViewportSize({ width, height: 900 })
@@ -57,7 +59,7 @@ test('fits the labels and keeps the daily bubble above the curve at the supporte
 
 test('allows vertical touch scrolling across the plot', async ({ page, app }, testInfo) => {
   test.skip(testInfo.project.name !== 'phone', 'Checks the mobile touch gesture')
-  await seedMonth(app.pool)
+  await seedFixedMonth(app.pool)
   const slider = await openChart(page)
   await slider.scrollIntoViewIfNeeded()
   const before = await page.evaluate(() => window.scrollY)
@@ -78,7 +80,7 @@ test('allows vertical touch scrolling across the plot', async ({ page, app }, te
 })
 
 test('shows a negative remaining amount without a pace when charges exceed sure income', async ({ page, app }) => {
-  await seedMonth(app.pool)
+  await seedFixedMonth(app.pool)
   await app.pool.query('UPDATE fixed_charges SET amount_cents = 200000')
   const slider = await openChart(page)
   const chart = page.locator('.month-chart')
@@ -90,20 +92,44 @@ test('shows a negative remaining amount without a pace when charges exceed sure 
 })
 
 test('floors spending at zero when refunds exceed spending and explains the difference', async ({ page, app }) => {
-  const { credit } = await seedMonth(app.pool)
+  const { credit, debit } = await seedFixedMonth(app.pool)
   await app.pool.query('DELETE FROM incomes')
-  await app.pool.query("INSERT INTO operation_corrections (transaction_id, treatment, answered_at) VALUES ($1, 'refund', now())", [credit])
+  await app.pool.query("UPDATE transactions SET effective_date = effective_date - 1 WHERE id = $1", [debit])
+  await app.pool.query("INSERT INTO operation_corrections (transaction_id, treatment, answered_at) VALUES ($1, 'refund', $2)", [credit, FIXTURE_INSTANT])
   const slider = await openChart(page)
   const chart = page.locator('.month-chart')
   await expect(chart.locator('.chart-current')).toHaveText(ZERO_EUROS)
   await expect(chart.locator('.chart-verdict')).toHaveText(/^0\s€ par jour en moyenne$/)
-  await expect(chart).toContainText('Les remboursements dépassent les dépenses.')
-  await expect(slider).toHaveAttribute('aria-valuetext', /Déjà dépensé 0,00\s€.*[-−]1\s160,00\s€ dépensés/)
+  const surplus = /Tu as reçu 1\s160,00\s€ de plus en remboursements que tu n’as dépensé/
+  await expect(chart.locator('.chart-lead')).toContainText('dépensé depuis le 1er décembre')
+  await expect(chart.locator('.budget-subtle')).toHaveText(surplus)
+  await expect(slider).toHaveAttribute('aria-valuetext', surplus)
+  await expect(slider).toHaveAttribute('aria-valuetext', /Déjà dépensé 0,00\s€.*1\s260,00\s€ remboursés nets/)
+  await expect(page.locator('.month-breakdown .amount-row').filter({ hasText: 'Déjà dépensé' }).locator('.amount-number'))
+    .toHaveText(/^1\s160,00\s€$/)
+  await slider.press('ArrowLeft')
+  await expect(slider).toHaveAttribute('aria-valuetext', /Déjà dépensé 100,00\s€/)
+  await expect(chart.locator('.chart-tip')).not.toContainText('Excédent')
+  for (const width of VIEWPORTS) {
+    await page.setViewportSize({ width, height: 900 })
+    await slider.press('End')
+    await expect(chart.locator('.chart-tip')).toContainText(/Excédent de remboursements : 1\s160,00\s€/)
+    await expect.poll(() => slider.evaluate(layoutProblems)).toEqual([])
+  }
   await expect(chart.locator('.chart-pace-line, .chart-pace')).toHaveCount(0)
   await expect.poll(() => slider.evaluate((element) => {
     const zero = element.querySelector('.chart-zero-line').getAttribute('y1')
     return element.querySelector('.chart-dot').getAttribute('cy') === zero
   })).toBe(true)
+})
+
+test('describes cumulative spending separately from the selected day', async ({ page, app }) => {
+  const { debit } = await seedFixedMonth(app.pool)
+  await app.pool.query('DELETE FROM incomes')
+  await app.pool.query('UPDATE transactions SET effective_date = effective_date - 1 WHERE id = $1', [debit])
+  const slider = await openChart(page)
+  await expect(page.locator('.month-chart .sr-only')).toHaveText(/Total dépensé depuis le 1er décembre : 340,00\s€\./)
+  await expect(slider).toHaveAttribute('aria-valuetext', /Ce jour-là : 240,00\s€ dépensés/)
 })
 
 test('retains the empty month message', async ({ page }) => {

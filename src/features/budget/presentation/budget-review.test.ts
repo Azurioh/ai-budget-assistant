@@ -4,7 +4,7 @@ import { expect, it } from 'vitest'
 import { readBudget } from '@/features/budget/application/read-budget'
 import { CHARGE, DEBIT, NOW, RECEIVED, SAVINGS, SAVINGS_ANSWER, SETTINGS } from '@/features/budget/domain/budget-fixtures'
 import { InMemoryBudgetRepository } from '@/features/budget/infrastructure/in-memory-budget.repository'
-import { operationNote } from '@/features/budget/presentation/account-operation-display'
+import { canEditOperation, operationNote } from '@/features/budget/presentation/account-operation-display'
 import { AccountClassifyCard } from '@/features/budget/presentation/account-classify-card'
 import { hasUnsavedFields } from '@/features/budget/presentation/has-unsaved-fields'
 import { ledgerParts } from '@/features/budget/presentation/month-ledger'
@@ -31,6 +31,14 @@ it('shows linked treatment even when the previous savings answer remains stored'
   expect(budget.operations[0].correction).toEqual(SAVINGS_ANSWER)
 })
 
+it('explains that pending foreign currency remains outside the budget and cannot be edited', async () => {
+  const budget = await budgetFixture()
+  const operation = { ...budget.operations[1], currency: 'USD', status: 'pending' } as const
+  expect(operationNote({ operation, savings: budget.savings }))
+    .toBe('En attente · Devise étrangère, hors calcul · Traitement non modifiable')
+  expect(canEditOperation(operation)).toBe(false)
+})
+
 it('shows received income in the Relevé detail and only the deduction in the running total', async () => {
   const budget = await budgetFixture()
   const contributions = ledgerParts(budget).find(({ id }) => id === 'contributions')
@@ -40,7 +48,7 @@ it('shows received income in the Relevé detail and only the deduction in the ru
 it('renders one transfer question and identifies its account', async () => {
   const budget = await budgetFixture()
   const model: ComponentProps<typeof AccountClassifyCard>['model'] = {
-    unavailable: false, pending: false, syncing: null, notice: null, open: noop, change: async () => {}, undo: noop,
+    unavailable: false, pending: false, syncing: null, notice: null, open: noop, change: async () => false, undo: () => false,
   }
   const html = renderToStaticMarkup(createElement(AccountClassifyCard, { budget, model }))
   expect(html).toContain('1 sur 2')

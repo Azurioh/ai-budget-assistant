@@ -45,3 +45,14 @@ describe('date axis', () => {
     expect(chartGeometry({ ...dimensions, monthDays: 28 }).dateTicks).toEqual([1, 8, 15, 28])
   })
 })
+
+describe('euro axis', () => {
+  it.each([{ values: [0, 1200] }, { values: [-1200, 0] }, { values: [-600, 600] }])(
+    'uses exact and distinct whole-euro labels for $values', ({ values }) => {
+      const { ticks } = chartGeometry({ width: 274, height: 375, monthDays: 31, values })
+      const labels = ticks.map(({ label }) => label)
+      expect(ticks.every(({ cents, label }) => cents % 100 === 0 && Number(label.replace(/[\s€]/g, '')) === cents / 100)).toBe(true)
+      expect(new Set(labels).size).toBe(labels.length)
+    },
+  )
+})

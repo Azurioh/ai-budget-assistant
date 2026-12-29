@@ -26,10 +26,13 @@ export function operationAmount(operation: BudgetOperation) {
  * @returns An explanation of how the operation is counted and any reason it cannot change.
  */
 export function operationNote({ operation, savings }: { operation: TreatedOperation; savings: SavingsAccount[] }) {
+  const pending = operation.status === 'pending'
+  if (operation.currency !== 'EUR') {
+    return `${pending ? 'En attente · ' : ''}Devise étrangère, hors calcul · Traitement non modifiable`
+  }
   const name = savings.find(({ id }) => id === operation.correction?.savingsAccountId)?.name
-  const budgetTreatment = operation.treatment === 'savings' && name ? `Épargne (${name}), hors dépenses` : TREATMENT_LABELS[operation.treatment]
-  const treatment = operation.currency === 'EUR' ? budgetTreatment : 'Devise étrangère, hors calcul · Traitement non modifiable'
-  if (operation.status === 'pending') {
+  const treatment = operation.treatment === 'savings' && name ? `Épargne (${name}), hors dépenses` : TREATMENT_LABELS[operation.treatment]
+  if (pending) {
     return `En attente · ${treatment} · Modifiable après comptabilisation`
   }
   if (operation.linked) {

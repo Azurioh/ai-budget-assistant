@@ -16,6 +16,7 @@ test('identifies each transfer account and answers using a new savings account o
   await expect(dialog).toBeHidden()
   await expect(page.getByRole('button', { name: /Épargne inventée.*120,25/ })).toBeVisible()
   await expect(questions).toContainText('2 sur 2')
+  await expect(questions.getByRole('heading', { name: 'À classer' })).toBeFocused()
   await expect(questions).toContainText(firstIsPro ? 'Compte perso' : 'Compte pro')
   await questions.getByRole('button', { name: 'Une dépense', exact: true }).click()
   await expect(questions.getByRole('heading', { name: 'Tout est classé' })).toBeVisible()

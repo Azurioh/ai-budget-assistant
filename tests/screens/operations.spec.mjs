@@ -1,7 +1,13 @@
 import { expect } from '@playwright/test'
 import { seedOperations, test } from './fixtures.mjs'
+import { FIXTURE_INSTANT } from './fixture-instant.mjs'
 
 const operations = (page) => page.getByRole('region', { name: /^Opérations/ })
+const hostileRow = (list) => list.locator('.account-operation-list').getByRole('button', { name: /Mention fictive/ })
+const SERVER_FUNCTIONS = '**/_serverFn/**'
+const TRANSFER_LABEL = 'VIR LIVRET HORIZON EXEMPLE'
+
+test.use({ fixedClock: true })
 
 test('paginates a split day and combines the local filters', async ({ page, app }) => {
   const { today, older } = await seedOperations(app.pool)
@@ -18,6 +24,7 @@ test('paginates a split day and combines the local filters', async ({ page, app 
   await expect(previous).toBeDisabled()
   await expect(list.getByText('Page 1 sur 5')).toBeVisible()
   const day = list.locator('.account-operation-day').filter({ hasText: 'Aujourd’hui' })
+  expect(await page.evaluate(() => new Date().toISOString())).toBe(FIXTURE_INSTANT)
   const total = await day.innerText()
   await next.click()
   await expect(list.getByText('Page 2 sur 5')).toBeVisible()
@@ -54,15 +61,11 @@ test('paginates a split day and combines the local filters', async ({ page, app 
   await expect(list.getByText('100 opérations')).toBeVisible()
   await clear.click()
   await from.fill(today)
-  if (older !== today) {
-    await expect(list.getByText('99 opérations')).toBeVisible()
-  }
+  await expect(list.getByText('99 opérations')).toBeVisible()
   await clear.click()
   await to.fill(older)
-  if (older !== today) {
-    await expect(rows).toHaveCount(1)
-    await expect(rows.first()).toContainText('Ancien atelier')
-  }
+  await expect(rows).toHaveCount(1)
+  await expect(rows.first()).toContainText('Ancien atelier')
   await clear.click()
 
   const switcher = list.getByRole('group', { name: 'Type d’opérations' })
@@ -89,11 +92,9 @@ test('paginates a split day and combines the local filters', async ({ page, app 
   await expect(rows).toHaveCount(1)
   await expect(rows.first()).toContainText('Café Étoilé')
   await expect(rows.first()).not.toContainText('Dépense')
-  if (older !== today) {
-    await to.fill(older)
-    await expect(list.getByRole('alert').first()).toContainText(/date/i)
-    await expect(rows).toHaveCount(1)
-  }
+  await to.fill(older)
+  await expect(list.getByRole('alert').first()).toContainText(/date/i)
+  await expect(rows).toHaveCount(1)
   await name.fill('Aucun nom fictif correspondant')
   await expect(list.getByText('Aucune opération ne correspond.')).toBeVisible()
   await clear.click()
@@ -109,23 +110,97 @@ test('asks one transfer at a time and undoes the last answer without resetting t
   const questions = page.getByRole('region', { name: 'À classer' })
   await expect(page).toHaveURL(/#virements-a-classer$/)
   await expect(questions.getByText('1 sur 2')).toBeVisible()
+  const heading = questions.getByRole('heading', { name: 'À classer' })
+  const initialDescription = await questions.locator('.account-classify-transfer').innerText()
+  const firstIsPro = (await questions.locator('#account-questions-account').innerText()).includes('Compte pro')
   await expect(questions.getByRole('button').first()).toHaveText(/Épargne sur Livret Horizon.*Proposé/)
-  await expect(questions.getByText('VIR LIVRET HORIZON EXEMPLE', { exact: true })).toHaveCount(1)
+  await expect(questions.getByText(TRANSFER_LABEL, { exact: true })).toHaveCount(1)
   const list = operations(page)
   await list.getByRole('button', { name: 'Dépenses', exact: true }).click()
   await list.getByRole('button', { name: 'Suivant' }).click()
   await questions.getByRole('button', { name: /Épargne sur Livret Horizon/ }).click()
   await expect(questions.getByText('2 sur 2')).toBeVisible()
+  await expect(heading).toBeFocused()
+  await expect(heading).toHaveAccessibleDescription(new RegExp(`2 sur 2.*${TRANSFER_LABEL}.*120,00.*${firstIsPro ? 'Compte perso' : 'Compte pro'}`))
   await expect(list.getByText('Page 2 sur 5')).toBeVisible()
-  await questions.getByRole('button', { name: 'Annuler la dernière réponse' }).click()
+  await questions.getByRole('button', { name: 'Annuler la dernière réponse' }).press('Enter')
   await expect(questions.getByText('1 sur 2')).toBeVisible()
+  await expect(heading).toBeFocused()
+  await expect(questions.locator('.account-classify-transfer')).toHaveText(initialDescription, { useInnerText: true })
+  await expect(heading).toHaveAccessibleDescription(new RegExp(`1 sur 2.*${TRANSFER_LABEL}.*120,00.*${firstIsPro ? 'Compte pro' : 'Compte perso'}`))
   await expect(list.getByText('Page 2 sur 5')).toBeVisible()
-  await questions.getByRole('button', { name: 'Une dépense', exact: true }).click()
+  await questions.getByRole('button', { name: 'Une dépense', exact: true }).press('Enter')
   await expect(questions.getByText('2 sur 2')).toBeVisible()
-  await questions.getByRole('button', { name: 'Entre mes comptes', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Tout est classé' })).toBeVisible()
+  await questions.getByRole('button', { name: 'Entre mes comptes', exact: true }).press('Enter')
+  await expect(page.getByRole('heading', { name: 'Tout est classé' })).toBeFocused()
   await expect(list.getByText('Page 2 sur 5')).toBeVisible()
 })
+
+for (const timing of ['immediate', 'delayed', 'failed']) {
+  test(`keeps repeat pointer answers on the original transfer when the save is ${timing}`, async ({ page, app }) => {
+    const { proTransfer, persoTransfer } = await seedOperations(app.pool)
+    await page.goto('/comptes')
+    await page.waitForLoadState('networkidle')
+    const questions = page.getByRole('region', { name: 'À classer' })
+    const answer = questions.getByRole('button', { name: 'Une dépense', exact: true })
+    const account = await questions.locator('#account-questions-account').innerText()
+    const firstId = account.includes('Compte pro') ? proTransfer : persoTransfer
+    const release = Promise.withResolvers()
+    let writes = 0
+    await page.route(SERVER_FUNCTIONS, async (route) => {
+      if (route.request().method() === 'POST') {
+        writes++
+        if (writes === 1 && timing !== 'immediate') {
+          await release.promise
+          if (timing === 'failed') {
+            await route.abort()
+            return
+          }
+        }
+      }
+      await route.continue()
+    })
+    await setMonotonicTime({ page, milliseconds: 1000 })
+    await answer.click()
+    if (timing !== 'immediate') {
+      try {
+        await expect(answer).toBeDisabled()
+        // More than the double-tap window elapses while the write is still in flight.
+        await setMonotonicTime({ page, milliseconds: 3000 })
+        await answer.dispatchEvent('click', { detail: 1 })
+      } finally {
+        release.resolve()
+      }
+    }
+
+    if (timing === 'failed') {
+      await expect(answer).toBeFocused()
+      await expect(questions.getByText('1 sur 2')).toBeVisible()
+    } else {
+      await expect(questions.getByText('2 sur 2')).toBeVisible()
+      await expect(questions.getByRole('heading')).toBeFocused()
+    }
+    // Two discrete taps on different DOM nodes can both have detail 1.
+    await answer.dispatchEvent('click', { detail: 1 })
+    await page.waitForLoadState('networkidle')
+    const corrections = await app.pool.query("SELECT transaction_id FROM operation_corrections WHERE treatment = 'spending'")
+    expect(writes).toBe(1)
+    expect(corrections.rows).toEqual(timing === 'failed' ? [] : [{ transaction_id: firstId }])
+
+    await setMonotonicTime({ page, milliseconds: 4000 })
+    await answer.dispatchEvent('click', { detail: 1 })
+    if (timing === 'failed') {
+      await expect(questions.getByText('2 sur 2')).toBeVisible()
+    } else {
+      await expect(page.getByRole('heading', { name: 'Tout est classé' })).toBeFocused()
+    }
+    expect(writes).toBe(2)
+  })
+}
+
+async function setMonotonicTime({ page, milliseconds }) {
+  await page.evaluate((time) => { Object.defineProperty(performance, 'now', { configurable: true, value: () => time }) }, milliseconds)
+}
 
 test('reveals full bank labels as text and edits through the existing dialog', async ({ page, app }) => {
   await seedOperations(app.pool)
@@ -134,7 +209,7 @@ test('reveals full bank labels as text and edits through the existing dialog', a
   const list = operations(page)
   const name = list.getByRole('searchbox', { name: 'Nom' })
   await name.fill('Mention fictive')
-  const row = list.getByRole('button', { name: /Mention fictive/ })
+  const row = hostileRow(list)
   await row.click()
   await expect(row).toHaveAttribute('aria-expanded', 'true')
   await expect(list.getByText(/Compte perso · Date bancaire/)).toBeVisible()
@@ -202,7 +277,29 @@ for (const width of [360, 390, 1440]) {
     const list = operations(page)
     await list.getByRole('button', { name: 'Prix et date' }).click()
     await list.getByRole('searchbox', { name: 'Nom' }).fill('Mention fictive')
-    await list.getByRole('button', { name: /Mention fictive/ }).click()
+    await hostileRow(list).click()
+    const transfer = page.locator('.account-classify-transfer')
+    await expect(transfer.locator('b')).toHaveText(TRANSFER_LABEL)
+    const transferLayout = await transfer.evaluate((element) => {
+      const label = element.querySelector('b')
+      const amount = element.querySelector('.amount-number')
+      const range = document.createRange()
+      range.selectNodeContents(label)
+      const labelBox = label.getBoundingClientRect()
+      const parentBox = element.getBoundingClientRect()
+      const amountBox = amount.getBoundingClientRect()
+      return {
+        lines: range.getClientRects().length,
+        labelFits: label.scrollWidth <= label.clientWidth,
+        amountFits: amount.scrollWidth <= amount.clientWidth && amountBox.left >= labelBox.right && amountBox.right <= parentBox.right,
+      }
+    })
+    if (width <= 390) {
+      expect(transferLayout.lines).toBeGreaterThan(1)
+    }
+    expect(transferLayout.labelFits).toBe(true)
+    expect(transferLayout.amountFits).toBe(true)
+    expect(await hostileRow(list).locator('.account-operation-name').evaluate((label) => getComputedStyle(label).whiteSpace)).toBe('nowrap')
     const buttons = list.getByRole('group', { name: 'Type d’opérations' }).getByRole('button')
     const sizes = await buttons.evaluateAll((elements) => elements.map((element) => {
       const rect = element.getBoundingClientRect()

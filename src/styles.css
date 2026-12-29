@@ -1118,10 +1118,13 @@ a.amount-row .amount-who b {
 }
 
 .account-classify-transfer b {
-  overflow: hidden;
+  min-inline-size: 0;
   font-weight: inherit;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+}
+
+.account-classify-transfer .amount-number {
+  flex-shrink: 0;
 }
 
 .account-classify-transfer .amount-number,
