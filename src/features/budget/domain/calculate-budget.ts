@@ -76,7 +76,7 @@ export function calculateBudget(params: {
     sureCents, unreceivedSureCents, probableCents, uncertainCents, chargesCents, contributions, contributionPayments,
     plannedSavingsCents: settings.plannedSavingsCents, movedSavingsCents, savingsCents, spendingCents, otherCurrencyCount,
     startCents, remainingCents, daysLeft, dailyEuros,
-    curve: startCents <= 0 ? null : makeCurve({ startCents, month: settings.month, monthDays, todayDay, spendingByDate }),
+    curve: makeCurve({ startCents, month: settings.month, monthDays, todayDay, spendingByDate }),
   }
 }
 
@@ -110,7 +110,7 @@ function makeCurve(params: {
       day,
       spendingCents,
       balanceCents: day <= todayDay ? dailyBalance : null,
-      evenPaceCents: Math.round(startCents * (monthDays - day) / monthDays),
+      evenPaceCents: startCents > 0 ? Math.round(startCents * (monthDays - day) / monthDays) : null,
     })
   }
   return points

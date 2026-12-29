@@ -328,18 +328,15 @@ details {
 }
 
 :root {
-  --chart-area: #f3d250b3;
-  --chart-line: #1f6b57;
-  --chart-pace: #4a5f58;
+  --chart-area: color-mix(in srgb, var(--mark) 15%, transparent);
+  --chart-line: var(--mark);
+  --chart-pace: var(--soft);
   --budget-bottom: var(--space-144);
   --tab-bar-accent: var(--mark);
   --budget-error: #a3260f;
 }
 
 :root[data-theme="dark"] {
-  --chart-area: #1f6b57;
-  --chart-line: #f3d250;
-  --chart-pace: #9cc4ba;
   --budget-error: #ffb4a2;
 }
 
@@ -610,10 +607,57 @@ a.amount-row .amount-who b {
   text-underline-offset: .15em;
 }
 
+.month-chart {
+  container-type: inline-size;
+}
+
+.month-chart > h2 {
+  font-size: 21px;
+  margin-block-end: var(--space-8);
+  text-box: normal;
+  text-wrap: wrap;
+}
+
+.chart-lead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-5) var(--space-21);
+  margin-block-end: var(--space-21);
+}
+
+.chart-current {
+  display: block;
+  font-size: 34px;
+  line-height: 1.1;
+  letter-spacing: -.02em;
+  overflow-wrap: anywhere;
+}
+
+.chart-lead small, .chart-legend {
+  color: var(--soft);
+  font-size: .875rem;
+}
+
+.chart-verdict {
+  background: color-mix(in srgb, var(--mark) 6%, var(--panel));
+  border-radius: var(--space-21);
+  padding: var(--space-5) var(--space-13);
+  font-weight: 600;
+}
+
 .chart-plot {
   position: relative;
-  block-size: 250px;
-  overflow: clip;
+  block-size: 375px;
+  touch-action: pan-y pinch-zoom;
+  cursor: crosshair;
+}
+
+@container (min-width: 500px) {
+  .chart-plot {
+    block-size: 320px;
+  }
 }
 
 .chart-plot:focus-visible {
@@ -624,53 +668,89 @@ a.amount-row .amount-who b {
   display: block;
   inline-size: 100%;
   block-size: 100%;
-  touch-action: pan-y;
-  cursor: crosshair;
+  fill: var(--soft);
+  font-size: 13px;
+}
+
+.chart-euro-tick line {
+  stroke: var(--line);
+}
+
+.chart-euro-tick .chart-zero-line, .chart-picked-line {
+  stroke: var(--soft);
+}
+
+.chart-today-line {
+  stroke: var(--ink);
+}
+
+.chart-today-line, .chart-picked-line {
+  stroke-dasharray: 3 3;
+}
+
+.chart-today-label {
+  fill: var(--ink);
+  font-weight: 650;
+}
+
+.chart-pace-line {
+  stroke: var(--chart-pace);
+  stroke-width: 2;
+  stroke-dasharray: 5 5;
+}
+
+.chart-actual-line {
+  fill: none;
+  stroke: var(--chart-line);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .chart-dot {
-  position: absolute;
-  inline-size: 14px;
-  block-size: 14px;
-  border: 2px solid var(--bg);
-  border-radius: 50%;
-  background: var(--chart-line);
-  translate: -50% -50%;
-  pointer-events: none;
+  fill: var(--chart-line);
+  stroke: var(--panel);
+  stroke-width: 3;
 }
 
-.chart-tick {
+.chart-tip {
   position: absolute;
+  inset-block-start: 0;
+  max-inline-size: 100%;
+  pointer-events: none;
+  border-radius: var(--space-13);
+  background: var(--ink);
+  color: var(--bg);
+  padding: var(--space-8) var(--space-13);
   font-size: .875rem;
-  pointer-events: none;
+  line-height: 1.4;
 }
 
-.chart-tick {
-  inset-block-start: 90%;
-  padding-inline: var(--space-21);
-  color: var(--soft);
+.chart-tip strong {
+  display: block;
+  font-size: 1rem;
 }
 
-.chart-today {
-  padding-inline: 0;
-  translate: -50% 0;
-  color: var(--ink);
-}
-
-.chart-end {
-  inset-inline-end: 0;
-}
-
-.chart-pace {
+.chart-legend {
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5) var(--space-21);
+  margin-block-start: var(--space-13);
+}
+
+.chart-series, .chart-pace {
+  display: inline-flex;
   align-items: center;
   gap: var(--space-8);
-  font-size: .875rem;
+}
+
+.chart-series::before, .chart-pace::before {
+  content: '';
+  flex: 0 0 var(--space-21);
+  border-block-start: 3px solid var(--chart-line);
 }
 
 .chart-pace::before {
-  content: '';
-  inline-size: 21px;
   border-block-start: 2px dashed var(--chart-pace);
 }
 
@@ -789,10 +869,6 @@ a.amount-row .amount-who b {
   .charges-fixed { grid-area: fixed; }
   .charges-savings { grid-area: savings; }
   .charges-contributions { grid-area: contributions; }
-
-  .chart-plot {
-    block-size: 280px;
-  }
 
   .budget-screen .budget-feedback, .bank-page .budget-feedback {
     inset-block-end: var(--space-21);
@@ -1202,14 +1278,6 @@ a.amount-row .amount-who b {
 }
 
 .budget-tasks h2 {
-  color: var(--ink);
-}
-
-.chart-reading {
-  color: var(--soft);
-}
-
-.chart-reading .amount-number {
   color: var(--ink);
 }
 

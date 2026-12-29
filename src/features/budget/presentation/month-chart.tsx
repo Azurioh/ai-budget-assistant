@@ -1,132 +1,195 @@
-import { useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { dayOf, daysInMonth, shiftDay } from '@/features/budget/domain/budget-calendar'
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { dayOf, shiftDay } from '@/features/budget/domain/budget-calendar'
 import { dayLabel, euros, type BudgetDisplay } from '@/features/budget/presentation/budget-display'
+import { chartEuros, chartGeometry, monotonePath } from '@/features/budget/presentation/month-chart-geometry'
+import { dateFromIso } from '@/shared/providers/real-date.provider'
 
-const WIDTH = 390
-const HEIGHT = 340
-const TOP = 34
-const FLOOR = 300
 const FIRST_DAY = 1
+const FIRST_DAY_LABEL = '1er'
+const DESKTOP_PLOT_WIDTH = 500
+const TIP_GAP = 13
+const MARKER_GAP = 8
+const LABEL_BASELINE = 4
+const MARKER_RADIUS = 6
+const PLOT_LABEL_SPACE = 89
+const MONTH_FORMAT = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', month: 'short' })
 
 /** @param props The monthly snapshot.
  * @returns The spending pace chart with equivalent text and keyboard controls.
  */
 export function MonthChart({ budget }: { budget: BudgetDisplay }) {
-  const today = dayOf(budget.today)
-  const { calculation, settings } = budget
-  const [picked, setPicked] = useState<number | null>(null)
   const hasEntries = budget.operations.length > 0 || budget.incomes.length > 0 || budget.charges.length > 0
-  if (!hasEntries) {
-    return (
-      <section className="panel panel-main month-chart">
-        <h2>Le rythme du mois</h2>
-        <p>Ton mois est vide. Ajoute un revenu pour commencer.</p>
-      </section>
-    )
-  }
-  const curve = calculation.curve ?? actualPoints(budget)
-  const lastDay = curve.length - 1
-  const day = Math.min(picked ?? today, today)
-  const point = curve[day]
-  const current = curve[today]
-  const balance = point.balanceCents ?? calculation.remainingCents
-  const ideal = current.evenPaceCents
-  const ahead = ideal === null ? null : calculation.remainingCents - ideal
-  const values = curve.flatMap(({ balanceCents }) => balanceCents === null ? [] : [balanceCents])
-  const low = Math.min(0, ...values)
-  const high = Math.max(0, ...values)
-  const range = high - low || 1
-  const x = (n: number) => n / lastDay * WIDTH
-  const y = (cents: number) => FLOOR - (cents - low) / range * (FLOOR - TOP)
-  const baseline = y(0)
-  const path = curve.slice(FIRST_DAY, today + 1).reduce((line, dayPoint) =>
-    `${line} H${x(dayPoint.day)} V${y(dayPoint.balanceCents ?? calculation.remainingCents)}`, `M0 ${y(calculation.startCents)}`)
-  const lead = ahead === null ? null
-    : ahead >= 0 ? `Tu as ${euros(ahead)} d’avance` : `Tu as ${euros(-ahead)} de retard`
-  const inspectedPace = point.evenPaceCents === null ? null : euros(point.evenPaceCents)
-
-  function pick(event: PointerEvent<SVGSVGElement>) {
-    const rect = event.currentTarget.getBoundingClientRect()
-    setPicked(Math.min(today, Math.max(FIRST_DAY, Math.round((event.clientX - rect.left) / rect.width * lastDay))))
-  }
-
-  function browse(event: KeyboardEvent<HTMLDivElement>) {
-    switch (event.key) {
-      case 'ArrowLeft':
-      case 'ArrowDown':
-        setPicked(Math.max(FIRST_DAY, day - 1))
-        break
-      case 'ArrowRight':
-      case 'ArrowUp':
-        setPicked(Math.min(today, day + 1))
-        break
-      case 'Home':
-        setPicked(FIRST_DAY)
-        break
-      case 'End':
-        setPicked(today)
-        break
-      default:
-        return
-    }
-    event.preventDefault()
-  }
-
   return (
     <section className="panel panel-main month-chart">
-      <h2>Le rythme du mois</h2>
-      <p className="budget-subtle">{lead === null ? 'Ajoute un revenu sûr pour définir un rythme régulier.'
-        : `${lead} par rapport à un mois dépensé à rythme régulier.`}</p>
-      <p className="chart-reading">
-        {day === today ? 'Aujourd’hui' : dayLabel(shiftDay({ date: settings.month, days: day - 1 }))} ·{' '}
-        <strong className="amount-number">{euros(balance)}</strong>
-        {inspectedPace && <small> · Rythme régulier : {inspectedPace}</small>}
-      </p>
-      <div className="chart-plot" role="slider" tabIndex={0} aria-label="Jour du mois, rythme des dépenses"
-        aria-valuemin={FIRST_DAY} aria-valuemax={today} aria-valuenow={day}
-        aria-valuetext={`${dayLabel(shiftDay({ date: settings.month, days: day - 1 }))} : il reste ${euros(balance)}${inspectedPace === null ? '' : `, rythme régulier ${inspectedPace}`}`}
-        onKeyDown={browse} onBlur={() => { setPicked(null) }}>
-        <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" aria-hidden="true"
-          onPointerDown={pick} onPointerMove={pick} onPointerLeave={() => { setPicked(null) }}>
-          <path d={`${path} V${baseline} H0 Z`} fill="var(--chart-area)" />
-          {ideal !== null && <path d={`M0 ${y(calculation.startCents)} L${WIDTH} ${baseline}`} stroke="var(--chart-pace)" strokeWidth="2" strokeDasharray="5 5" fill="none" vectorEffect="non-scaling-stroke" />}
-          <path className="chart-zero-line" d={`M0 ${baseline} H${WIDTH}`} stroke="var(--soft)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-          <path d={path} stroke="var(--chart-line)" strokeWidth="3" fill="none" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-          <path className="chart-today-line" d={`M${Math.min(x(today), WIDTH - 1)} ${TOP} V${FLOOR}`} stroke="var(--ink)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-          {day !== today && <path d={`M${x(day)} ${TOP} V${FLOOR}`} stroke="var(--soft)" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />}
-        </svg>
-        <span aria-hidden className="chart-dot" style={{ left: `${day / lastDay * 100}%`, top: `${y(balance) / HEIGHT * 100}%` }} />
-        <span aria-hidden className="chart-tick">1er</span>
-        <span aria-hidden className="chart-tick chart-today" style={{ left: `clamp(89px, ${today / lastDay * 100}%, 100% - 89px)` }}>Aujourd’hui</span>
-        <span aria-hidden className="chart-tick chart-end">{lastDay}</span>
-      </div>
-      {ideal !== null && <p className="chart-pace" aria-hidden>Rythme régulier</p>}
-      <p className="sr-only">Budget au départ {euros(calculation.startCents)}. Aujourd’hui {euros(calculation.remainingCents)}.
-        {ideal !== null && <> Rythme régulier aujourd’hui {euros(ideal)}. {lead}.</>}</p>
+      {hasEntries ? <ChartContents budget={budget} /> : <>
+        <h2>Le rythme du mois</h2>
+        <p>Ton mois est vide. Ajoute un revenu pour commencer.</p>
+      </>}
     </section>
   )
 }
 
-// The monthly snapshot already contains only this month's treated operations.
-// With no ideal pace, project those debits and refunds onto the chart's day axis.
-function actualPoints({ operations, today, calculation, settings }: BudgetDisplay) {
-  const netByDay = new Map<number, number>()
-  const todayDay = dayOf(today)
-  for (const operation of operations) {
-    if (operation.currency !== 'EUR') {
-      continue
+function ChartContents({ budget }: { budget: BudgetDisplay }) {
+  const { calculation, settings } = budget
+  const { curve, startCents, remainingCents, spendingCents, sureCents } = calculation
+  const today = dayOf(budget.today)
+  const [picked, setPicked] = useState<number | null>(null)
+  const [size, setSize] = useState({ width: 0, height: 0 })
+  const plotRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const plot = plotRef.current
+    if (!plot) {
+      return
     }
-    const { treatment, amountCents } = operation
-    const day = Math.min(todayDay, dayOf(operation.effectiveOn))
-    if (treatment === 'spending' || treatment === 'awaiting-answer') {
-      netByDay.set(day, (netByDay.get(day) ?? 0) + amountCents)
-    } else if (treatment === 'refund') {
-      netByDay.set(day, (netByDay.get(day) ?? 0) - amountCents)
-    }
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect
+      setSize({ width, height })
+    })
+    observer.observe(plot)
+    return () => observer.disconnect()
+  }, [])
+
+  const showSpending = sureCents === 0
+  const ideal = showSpending || remainingCents < 0 ? null : curve[today].evenPaceCents
+  const current = displayedValue({ showSpending, startCents, balanceCents: remainingCents })
+  const day = Math.min(picked ?? today, today)
+  const point = curve[day]
+  const value = displayedValue({ showSpending, startCents, balanceCents: point.balanceCents ?? remainingCents })
+  const date = dayLabel(shiftDay({ date: settings.month, days: day - FIRST_DAY }))
+  const amountText = showSpending ? `Déjà dépensé ${euros(value)}` : `Il restait ${euros(value)}`
+  const spendingText = `Ce jour-là : ${euros(point.spendingCents)} dépensés`
+  const paceText = ideal !== null && point.evenPaceCents !== null
+    ? `. Rythme régulier : ${euros(point.evenPaceCents)}` : ''
+  const verdict = paceVerdict({ showSpending, current, ideal, today })
+  const seriesLabel = showSpending ? 'Total dépensé' : 'Ce qu’il te reste'
+  const refundSurplus = showSpending && spendingCents < 0
+  const monthDays = curve.length - 1
+  const values = curve.slice(0, today + 1).map(({ balanceCents }) =>
+    displayedValue({ showSpending, startCents, balanceCents: balanceCents ?? remainingCents }))
+  const geometry = chartGeometry({ ...size, monthDays, values })
+  const { x, y, left, right, top, floor, axisGap, ticks, dateTicks } = geometry
+  const month = MONTH_FORMAT.format(dateFromIso(settings.month))
+  const path = monotonePath(values.map((cents, index) => ({ x: x(index), y: y(cents) })))
+  const baseline = y(0)
+  const wide = size.width >= DESKTOP_PLOT_WIDTH
+  const leftHalf = x(day) <= size.width / 2
+  const tipInset = wide ? (leftHalf ? x(day) : size.width - x(day)) + TIP_GAP : 0
+  const tipPosition = leftHalf ? { left: tipInset } : { right: tipInset }
+  const todayX = x(today)
+  const labelFitsLeft = todayX >= left + PLOT_LABEL_SPACE
+
+  return (
+    <>
+      <h2>{showSpending ? 'Ce que tu as dépensé, jour après jour' : 'Ce qu’il te reste, jour après jour'}</h2>
+      <div className="chart-lead">
+        <div>
+          <strong className="chart-current amount-number">{euros(current)}</strong>
+          <small>{showSpending ? `depuis le ${dayLabel(settings.month)}` : `aujourd’hui, sur ${chartEuros(startCents)} au départ`}</small>
+        </div>
+        <span className="chart-verdict">{verdict}</span>
+      </div>
+      {refundSurplus && <p className="budget-subtle">Les remboursements dépassent les dépenses.</p>}
+      <div ref={plotRef} className="chart-plot" role="slider" tabIndex={0} aria-label="Jour du mois, rythme des dépenses"
+        aria-valuemin={FIRST_DAY} aria-valuemax={today} aria-valuenow={day}
+        aria-valuetext={`${date} : ${amountText}. ${spendingText}${paceText}`}
+        onKeyDown={(event) => {
+          const next = dayForKey({ key: event.key, day, today })
+          if (next !== null) {
+            event.preventDefault()
+            setPicked(next)
+          }
+        }}
+        onBlur={() => { setPicked(null) }}
+        onPointerDown={(event) => { setPicked(pickDay({ event, geometry, today })) }}
+        onPointerMove={(event) => { setPicked(pickDay({ event, geometry, today })) }}
+        onPointerLeave={(event) => {
+          if (event.pointerType !== 'touch') {
+            setPicked(null)
+          }
+        }}
+        onPointerCancel={() => { setPicked(null) }}>
+        {size.width > 0 && <svg aria-hidden="true">
+          {ticks.map(({ cents, label }) => (
+            <g key={cents} className="chart-euro-tick">
+              <line className={cents === 0 ? 'chart-zero-line' : undefined}
+                x1={left} x2={right} y1={y(cents)} y2={y(cents)} />
+              <text x={left - axisGap} y={y(cents) + LABEL_BASELINE} textAnchor="end">{label}</text>
+            </g>
+          ))}
+          {dateTicks.map((dateDay) => (
+            <text key={dateDay} className="chart-date-tick" x={x(dateDay)} y={size.height - axisGap}
+              textAnchor={dateDay === monthDays ? 'end' : 'middle'}>
+              {dateDay === FIRST_DAY ? FIRST_DAY_LABEL : dateDay}{(wide || dateDay === monthDays) && ` ${month}`}
+            </text>
+          ))}
+          <path d={`${path} L${todayX},${baseline} L${left},${baseline} Z`} fill="var(--chart-area)" />
+          {ideal !== null && <line className="chart-pace-line" x1={left} y1={y(startCents)} x2={right} y2={baseline} />}
+          <path className="chart-actual-line" d={path} />
+          <line className="chart-today-line" x1={todayX} x2={todayX} y1={top} y2={floor} />
+          {day !== today && <line className="chart-picked-line" x1={x(day)} x2={x(day)} y1={top} y2={floor} />}
+          <circle className="chart-dot" cx={x(day)} cy={y(value)} r={MARKER_RADIUS} />
+          {picked === null && <text className="chart-today-label" y={top - TIP_GAP}
+            x={todayX + (labelFitsLeft ? -MARKER_GAP : MARKER_GAP)} textAnchor={labelFitsLeft ? 'end' : 'start'}>Aujourd’hui</text>}
+        </svg>}
+        {picked !== null && <div className="chart-tip" aria-hidden="true" style={tipPosition}>
+          {date}
+          <strong>{amountText}</strong>
+          {spendingText}
+        </div>}
+      </div>
+      <div className="chart-legend" aria-hidden="true">
+        <span className="chart-series">{seriesLabel}</span>
+        {ideal !== null && <span className="chart-pace">Si tu dépensais pareil chaque jour</span>}
+        {showSpending && <span>Ajoute un revenu pour voir ce qu’il te reste.</span>}
+      </div>
+      <p className="sr-only">
+        {showSpending ? `Total dépensé aujourd’hui ${euros(current)}.`
+          : `Budget au départ ${euros(startCents)}. Aujourd’hui ${euros(current)}.`}
+        {ideal !== null && <> Rythme régulier aujourd’hui {euros(ideal)}. {verdict}.</>}
+      </p>
+    </>
+  )
+}
+
+function displayedValue(params: { showSpending: boolean; startCents: number; balanceCents: number }) {
+  const { showSpending, startCents, balanceCents } = params
+  return showSpending ? Math.max(0, startCents - balanceCents) : balanceCents
+}
+
+function paceVerdict(params: { showSpending: boolean; current: number; ideal: number | null; today: number }) {
+  const { showSpending, current, ideal, today } = params
+  if (showSpending) {
+    return `${chartEuros(current / today)} par jour en moyenne`
   }
-  let balance = calculation.startCents
-  return Array.from({ length: daysInMonth(settings.month) + 1 }, (_, day) => {
-    balance -= netByDay.get(day) ?? 0
-    return { day, balanceCents: day > todayDay ? null : balance, evenPaceCents: null }
-  })
+  if (ideal === null) {
+    return current < 0 ? 'Budget dépassé' : 'Aucun budget au départ'
+  }
+  const difference = current - ideal
+  const direction = difference >= 0 ? 'd’avance' : 'de retard'
+  return `${chartEuros(Math.abs(difference))} ${direction} sur un rythme régulier`
+}
+
+function dayForKey(params: { key: KeyboardEvent<HTMLDivElement>['key']; day: number; today: number }) {
+  const { key, day, today } = params
+  switch (key) {
+    case 'ArrowLeft':
+    case 'ArrowDown':
+      return Math.max(FIRST_DAY, day - 1)
+    case 'ArrowRight':
+    case 'ArrowUp':
+      return Math.min(today, day + 1)
+    case 'Home':
+      return FIRST_DAY
+    case 'End':
+      return today
+    default:
+      return null
+  }
+}
+
+function pickDay(params: { event: PointerEvent<HTMLDivElement>; geometry: ReturnType<typeof chartGeometry>; today: number }) {
+  const { event, geometry, today } = params
+  const offset = event.clientX - event.currentTarget.getBoundingClientRect().left
+  return Math.min(today, Math.max(FIRST_DAY, geometry.dayAt(offset)))
 }
