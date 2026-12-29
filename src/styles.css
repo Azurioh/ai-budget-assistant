@@ -443,6 +443,34 @@ details {
   text-align: start;
 }
 
+/* Keep the calculation rows aligned if a note takes more than one line. */
+.month-breakdown .amount-list {
+  display: grid;
+  grid-auto-rows: 1fr;
+}
+
+.month-breakdown .amount-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  gap: var(--space-3) var(--space-13);
+  block-size: 100%;
+}
+
+.month-breakdown .amount-who {
+  display: contents;
+}
+
+.month-breakdown .amount-who small {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+.month-breakdown .amount-number {
+  grid-column: 2;
+  grid-row: 1;
+}
+
 button.amount-row {
   border: 0;
   background: none;
