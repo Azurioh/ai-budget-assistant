@@ -19,6 +19,7 @@ type PageProps = ReturnType<typeof useBankDashboard> & {
   primaryBalance?: ReactNode
   balance?: (accountId: string) => ReactNode
   historicalLinks?: (accountId: string) => ReactNode
+  classify?: ReactNode
   savings?: ReactNode
   monthlyOperations?: ReactNode
   feedback?: ReactNode
@@ -52,6 +53,7 @@ export function BankDashboardPage(props: PageProps) {
       {dashboard ? <>
         <div className="budget-columns">
           <div className="budget-column bank-account-stack">
+            {props.classify}
             <section className="section panel panel-main" aria-labelledby="accounts-title">
               <h2 id="accounts-title">Comptes courants</h2>
               {hasAccounts ? <div className="accounts">

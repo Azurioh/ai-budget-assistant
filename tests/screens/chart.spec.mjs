@@ -22,7 +22,8 @@ test('reads the same daily points by keyboard, mouse and touch', async ({ page, 
 
   await slider.press('Home')
   await expect(slider).toHaveAttribute('aria-valuenow', '1')
-  await expect(chart.locator('.chart-tip')).toContainText(/Il restait/)
+  await expect(chart.locator('.chart-tip')).toContainText(/1er.+Il restait/)
+  await expect(slider).toHaveAttribute('aria-valuetext', /^1er /)
   await slider.press('ArrowRight')
   await expect(slider).toHaveAttribute('aria-valuenow', String(Math.min(2, day)))
   await slider.press('ArrowLeft')

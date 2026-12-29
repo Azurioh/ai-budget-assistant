@@ -144,3 +144,30 @@ export async function seedMonth(pool) {
            ('Revenu historique fictif', 70000, 'professional', 'sure', $2, $2, $3, now())`, [today, previous, pastCredit.id])
   return { today, month, day, pro: pro.id, perso: perso.id, credit: credit.id, debit: debit.id, proTransfer: proTransfer.id, persoTransfer: persoTransfer.id }
 }
+
+/** @param pool Database pool for the test's isolated schema.
+ * @returns One hundred current-month operations and their relevant dates.
+ */
+export async function seedOperations(pool) {
+  const fixture = await seedMonth(pool)
+  const { today, month, day, perso, proTransfer, persoTransfer } = fixture
+  const older = day === 1 ? month : today.slice(0, 8) + String(day - 1).padStart(2, '0')
+  await pool.query(`
+    INSERT INTO transactions (account_id, source, status, dedup_key, amount_cents, currency, direction, effective_date, label, first_seen_at)
+    SELECT $1::uuid, 'bank', 'booked', 'ops-' || n, 100 * n, 'EUR', 'debit', $2::date, 'Marché fictif ' || n, now()
+    FROM generate_series(1, 90) AS invented(n)`, [perso, today])
+  await pool.query(`
+    INSERT INTO transactions (account_id, source, status, dedup_key, amount_cents, currency, direction, effective_date, label, first_seen_at)
+    VALUES ($1,'bank','booked','coffee',1250,'EUR','debit',$2,'Café Étoilé',now()),
+           ($1,'bank','booked','hostile',845,'EUR','debit',$2,'<strong data-fixture="hostile">Mention fictive</strong>',now()),
+           ($1,'bank','booked','foreign',777,'USD','debit',$2,'Commerce étranger fictif',now()),
+           ($1,'bank','pending',NULL,678,'EUR','debit',$2,'Carte en attente fictive',now()),
+           ($1,'bank','booked','refund',250,'EUR','credit',$2,'Remboursement fictif',now()),
+           ($1,'bank','booked','older',2345,'EUR','debit',$3,'Ancien atelier',now())`, [perso, today, older])
+  await pool.query(`INSERT INTO operation_corrections (transaction_id, treatment, answered_at)
+    SELECT id, 'refund', now() FROM transactions WHERE dedup_key = 'refund'`)
+  await pool.query(`INSERT INTO savings_accounts (name, balance_cents, balance_updated_on)
+    VALUES ('Livret Horizon', 10000, $1)`, [today])
+  await pool.query("UPDATE transactions SET label = 'VIR LIVRET HORIZON EXEMPLE' WHERE id IN ($1, $2)", [proTransfer, persoTransfer])
+  return { ...fixture, older }
+}
